@@ -74,12 +74,12 @@
 
   <rect class="box" x="246" y="348" width="190" height="70"/>
   <text class="title" x="262" y="372">Calibre xACT</text>
-  <text class="small" x="262" y="391">T12 tsmcN12, GF22 cmos22fdsoi</text>
+  <text class="small" x="262" y="391" font-size="10">T12 tsmcN12, GF22 cmos22fdsoi</text>
   <text class="small" x="262" y="407">DSPF / SPECTRE</text>
 
   <rect class="box" x="452" y="348" width="190" height="70"/>
   <text class="title" x="468" y="372">StarRC</text>
-  <text class="small" x="468" y="391">GF45 45SPCLO (silicon photonics)</text>
+  <text class="small" x="468" y="391">GF45 45spclo</text>
   <text class="small" x="468" y="407">SPF + post-layout template</text>
 
   <!-- outputs -->
@@ -101,14 +101,13 @@
   <path class="edge" d="M556 96 L556 164"/>
   <path class="edge" d="M220 204 L240 204"/>
   <path class="edge" d="M420 204 L440 204"/>
-  <path class="edge" d="M688 200 L688 200"/>
+  <path class="edge" d="M688 204 L640 204"/>
   <path class="edge" d="M340 268 L340 348"/>
-  <path class="edge" d="M540 418 L688 418"/>
+  <path class="edge" d="M656 418 L688 418"/>
   <path class="edge" d="M812 436 L812 468"/>
-  <path class="edge" d="M640 436 L640 484 L480 484"/>
 
   <text class="glabel" x="132" y="132">HTTP / CLI</text>
-  <text class="glabel" x="226" y="198">dispatch</text>
+  <text class="glabel" x="664" y="197" text-anchor="middle" font-size="9">overrides</text>
   <text class="glabel" x="348" y="312">profile drives the command line</text>
-  <text class="glabel" x="560" y="412">writes</text>
+  <text class="glabel" x="820" y="458">dspf2oa</text>
 </svg>

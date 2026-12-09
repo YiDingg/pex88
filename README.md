@@ -7,7 +7,7 @@ profiles, so adding a process does not touch the code.
 
 | Technology | Extractor | Outputs |
 |---|---|---|
-| GF45 (45SPCLO, silicon photonics) | StarRC | SPF, post-layout Spectre template |
+| GF45 (45spclo) | StarRC | SPF, post-layout Spectre template |
 | T28 (`tsmcN28`) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW |
 | T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE |
 | GF22 (`cmos22fdsoi`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
@@ -23,6 +23,13 @@ run; the technology profile decides which extractor and which deck the job uses.
 
 Figure 2. What one job does, in order. The last two stages (RC reduction and the
 OA view) are optional and only run when you ask for them.
+
+![RC reduction](docs/assets/reduction.svg)
+
+Figure 3. Reducing RC: the netlist is parsed per net, nets above 10 000 nodes are
+series-merged first, then one of four algorithms turns each net into a terminal
+model. The plan is a preview; nothing is written into the library until you press
+Generate.
 
 ## Highlights
 
@@ -101,7 +108,7 @@ pex88 status      # user, port, out_root, service pid, job counts
 
 ![Web UI](docs/assets/ui.png)
 
-Figure 3. The task page: technology, cell, extraction options, and the job
+Figure 4. The task page: technology, cell, extraction options, and the job
 list with per-stage progress and elapsed time.
 
 
@@ -141,6 +148,11 @@ and the key log excerpt. Up to four jobs run in parallel by default. Every job
 gets its own task directory, even when the same cell is submitted repeatedly.
 The body font is 14 px, matching v1.4.
 
+![Job details](docs/assets/view_details.png)
+
+Figure 5. Job details for a finished GF45 job: every stage with its start, end,
+duration and a one-line result, followed by the exact setup the job ran with.
+
 The page reopens with the last Technology and, for each technology, its own
 Format, Level, Threads, Cell name, Library and cds.lib path (`last_technology`
 and `form_last.<technology>` in `~/.pex88/config.json`). Switching technology
@@ -164,6 +176,18 @@ choice travels with the job and is stored per technology in
 T28/T12/GF45/GF22 all default to `POWER_GROUND_NETS`, matching the buildhost
 Calibre Interactive runset (VDD rails that are stitched only by labels still
 compare CORRECT).
+
+### Reduce RC
+
+**Generate schematic with RC** opens the plan page: view name, K coupling caps
+per net, max nodes, max R error, algorithm, ground net and processes. **Generate
+plan** reduces every net and shows what changed before anything is written.
+
+![RC plan](docs/assets/rc_plan.png)
+
+Figure 6. A finished plan: 7 nets, 64 nodes down to 18, 133 capacitors down to 27,
+and a per-net table with RC before and after. The plan is cached with the job, so
+reopening the page is instant.
 
 ### Create post-sim view
 
@@ -234,7 +258,7 @@ pex88 batch --technology t12 --lib mylib --cdslib /work/xxx/cds.lib \
 
 ![CLI](docs/assets/cli.png)
 
-Figure 4. A complete run from the command line. Behaviour is identical to
+Figure 7. A complete run from the command line. Behaviour is identical to
 the web form; both submit to the same queue.
 
 

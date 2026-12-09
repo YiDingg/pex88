@@ -6,7 +6,7 @@ PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文�
 
 | 工艺 | 后端 | 格式 | Level | 角点 | 默认线程 |
 |---|---|---|---|---|---|
-| GF45 (45SPCLO) | StarRC | DSPF | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin、SigCmax、SigCmin | 8 |
+| GF45 (45spclo) | StarRC | DSPF | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin、SigCmax、SigCmin | 8 |
 | T28 (tsmcN28) | Calibre xRC | DSPF、SPECTRE、CALIBREVIEW | transistor、gate | nominal | 16 |
 | T12 (tsmcN12) | Calibre xACT | DSPF、SPECTRE | transistor、gate | typical、cbest、cworst、rcbest、rcworst | 16 |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF、SPECTRE、CALIBREVIEW | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin | 8 |

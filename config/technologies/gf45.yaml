@@ -1,7 +1,7 @@
 id: gf45
 order: 10
-label: GF45 (45SPCLO)
-detail: 45SPCLO · StarRC PEX
+label: GF45 (45spclo)
+detail: 45spclo · StarRC PEX
 profile_version: 1
 backend: starrc
 backend_flavor: starrc

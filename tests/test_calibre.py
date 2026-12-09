@@ -140,7 +140,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(DEFAULT_TECHNOLOGY, "gf45")
         items = {item["id"]: item for item in public_technologies(cfg())}
         self.assertEqual(set(items), {"gf45", "t28", "t12", "gf22"})
-        self.assertEqual(items["gf45"]["label"], "GF45 (45SPCLO)")
+        self.assertEqual(items["gf45"]["label"], "GF45 (45spclo)")
         self.assertEqual(items["t28"]["label"], "T28 (tsmcN28)")
         self.assertEqual(items["t12"]["label"], "T12 (tsmcN12)")
         self.assertEqual(items["gf22"]["label"], "GF22 (cmos22fdsoi)")

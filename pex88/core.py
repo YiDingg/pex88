@@ -142,7 +142,7 @@ def _check_cancel(job):
 
 
 def run_gf45(job, cfg, update):
-    """GF45 (45SPCLO) StarRC flow; update(**kw) is persisted by JobManager."""
+    """GF45 (45spclo) StarRC flow; update(**kw) is persisted by JobManager."""
     spec = job["spec"]
     cell = spec.get("cell") or ""
     if not cell:

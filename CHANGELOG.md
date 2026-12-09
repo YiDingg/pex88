@@ -1296,5 +1296,5 @@
 ## v0.0.0 (2026-12-04)
 
 - 从 PEX45 v2.8.7 完整复制，包名/命令/配置目录/服务名改为 pex88。
-- New job 顶部新增 Technology 选择：GF45 (45SPCLO)、T28 (tsmcN28)、T12 (tsmcN12)、GF22 (22FDX)，默认 GF45。
+- New job 顶部新增 Technology 选择：GF45 (45spclo)、T28 (tsmcN28)、T12 (tsmcN12)、GF22 (22FDX)，默认 GF45。
 - 切换时同步角点、电源地/温度显隐、默认线程与输出根目录。
