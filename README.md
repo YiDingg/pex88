@@ -67,9 +67,9 @@ hand from `skill/pex88_menu.il`.
 The host runs one shared, read-only copy for every account:
 
 ```text
-/opt/pex88/v2.6.0/     code, root:root
+/opt/pex88/v0.8.5/     code, root:root
 /opt/pex88/current     symlink to the active version
-/opt/pex88/pex88_kb/   shared problem library (v2.7.0)
+/opt/pex88/pex88_kb/   shared problem library (v3.1.0)
 ```
 
 The administrator deploys with `tools/deploy.sh`; it never restarts anyone's
@@ -191,7 +191,7 @@ Long paths (GDS, CDL, cds.lib, output root) are shortened in the middle, so both
 the root and the file name stay visible. Focus the field to see and edit the full
 path, hover for the browser tooltip, or press **Copy**. The submitted value is
 always the full path stored in the field, never the shortened display text.
-v2.0 keeps the four-character right margin, so the trailing `.gds` and `.cdl`
+The field keeps the four-character right margin, so the trailing `.gds` and `.cdl`
 are never clipped by the browser's end ellipsis. The New job and Jobs columns
 use a 6:6 split, and auto-refresh pauses while text is selected in either
 column, so copy/paste is not interrupted.
@@ -276,7 +276,7 @@ Loading the menu prints a one-time banner in the CIW:
 
 ```text
 ============================================================
-PEX88 v2.6.0 | GF45 (45SPCLO) StarRC extraction tool
+PEX88 v0.8.5 2026.12.10 | PEX88 multi-process extraction
 Loaded: Dec  2 03:12:40 2026
 Menu: CIW + layout | CLI: pex88 | Web: per-user port (run: pex88 url)
 Tool root: /opt/pex88/current
