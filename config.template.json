@@ -1,0 +1,14 @@
+{
+  "out_root": "/work/<user>/PEX88",
+  "max_parallel": 4,
+  "default_threads": 8,
+  "default_temp": 27,
+  "default_corner": "nominal",
+  "web_host": "127.0.0.1",
+  "web_port": 8800,
+  "cdslib": "",
+  "stage_timeout_sec": 3600,
+  "kb_report": true,
+  "power_aliases": [],
+  "power_excludes": []
+}

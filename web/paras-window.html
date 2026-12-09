@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PEX88 | Net details</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/parasitics.css">
+  <style>
+    html, body { height: 100%; }
+    body.paras-window-mode { overflow: hidden; background: #f8fbfc; }
+    body.paras-window-mode .paras-modal { position: fixed; inset: 0; }
+    body.paras-window-mode .paras-backdrop,
+    body.paras-window-mode .paras-head,
+    body.paras-window-mode .paras-tabs,
+    body.paras-window-mode .paras-body { display: none !important; }
+    body.paras-window-mode .paras-dialog {
+      width: 100vw; height: 100vh; max-width: none; max-height: none;
+      border-radius: 0; box-shadow: none;
+    }
+    body.paras-window-mode .paras-drawer {
+      width: 100%; height: 100%; border-left: 0; box-shadow: none;
+    }
+  </style>
+</head>
+<body class="paras-window-mode">
+  <div class="paras-modal" id="paras-modal" hidden>
+    <div class="paras-backdrop"></div>
+    <div class="paras-dialog" role="dialog" aria-modal="true" aria-labelledby="paras-title">
+      <header class="paras-head">
+        <div class="paras-head-main">
+          <div class="paras-title-row">
+            <h2 id="paras-title">RC results</h2>
+            <span class="paras-badge" id="paras-badge"></span>
+          </div>
+          <div class="paras-meta" id="paras-meta"></div>
+        </div>
+      </header>
+      <nav class="paras-tabs" id="paras-tabs">
+        <button type="button" data-paras-tab="overview" class="active">Overview</button>
+        <button type="button" data-paras-tab="nets">Nets</button>
+        <button type="button" data-paras-tab="coupling">Coupling</button>
+      </nav>
+      <main class="paras-body" id="paras-body"></main>
+      <aside class="paras-drawer" id="paras-drawer" hidden></aside>
+    </div>
+  </div>
+
+  <script src="/window-state.js"></script>
+  <script src="/fmt.js"></script>
+  <script src="/parasitics.js"></script>
+  <script>
+    (function () {
+      if (window.PexWindowGeometry) window.PexWindowGeometry.track();
+      var params = new URLSearchParams(window.location.search);
+      var job = params.get("job") || "";
+      var net = params.get("net") || "";
+      document.addEventListener("click", function (ev) {
+        if (ev.target && ev.target.id === "paras-drawer-close") {
+          setTimeout(function () { window.close(); }, 0);
+        }
+      }, true);
+      if (!job) {
+        document.body.textContent = "Missing job id";
+        return;
+      }
+      window.openParasitics(job).then(function () {
+        if (net) window.openParasiticNet(net);
+      }).catch(function (err) {
+        document.body.textContent = String(err && err.message || err);
+      });
+    })();
+  </script>
+</body>
+</html>

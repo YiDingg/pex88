@@ -1,0 +1,10 @@
+# Technology visibility per Unix account.
+# Copy to site/access.yaml (or keep here) and edit for your accounts.
+default_policy: deny
+
+admins:
+  - user1
+
+accounts:
+  user1: [gf45, t28, t12, gf22]
+  user2: [t28, t12]

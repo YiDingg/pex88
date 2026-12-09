@@ -1,0 +1,50 @@
+id: t28
+order: 20
+label: T28 (tsmcN28)
+detail: tsmcN28 · Calibre xRC
+profile_version: 1
+backend: calibre_xrc
+backend_flavor: tsmc
+deck_family: t28
+pdk: t28
+enabled: true
+capabilities:
+  netlist_ext: null
+  has_level: true
+  clean_svdb: true
+  starrc_outputs: false
+corners: [nominal]
+default_corner: nominal
+formats:
+  - {id: dspf, label: DSPF}
+  - {id: spectre, label: SPECTRE}
+  - {id: calibreview, label: CALIBREVIEW}
+default_format: dspf
+levels:
+  - {id: transistor, label: Transistor}
+  - {id: gate, label: Gate}
+default_level: transistor
+show_power_nets: true
+show_temperature: true
+default_threads: 16
+default_temp: 27
+out_subdir: T28
+stages:
+  - {id: prepare, label: Prepare}
+  - {id: lvs, label: Calibre LVS}
+  - {id: phdb, label: PHDB}
+  - {id: pdb, label: PDB}
+  - {id: format, label: Format netlist}
+settings:
+  tech_lib: tsmcN28
+  deck: ${pdk.t28}/Calibre/rcx/calibre.rcx
+  rules: ${pdk.t28}/Calibre_new/rcx/rules
+  rules_rewrite_from: /home/library/TSMC
+  rules_rewrite_to: /opt/pdk/TSMC
+  layer_map: ${pdk.t28}/tsmcN28/tsmcN28.layermap
+  calview_cellmap: ${pdk.t28}/Calibre_new/rcx/icellmap.yaml_calibre
+requires:
+  files:
+    - ${settings.deck}
+    - ${settings.rules}
+  commands: [calibre]

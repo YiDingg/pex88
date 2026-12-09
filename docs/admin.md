@@ -1,0 +1,191 @@
+# Administration and Shared Deployment
+
+This page is for the account that maintains the shared install on pexhost.
+Ordinary users only need `pex88 restart` and `pex88 url`.
+
+## 1. Install layout
+
+```text
+/opt/pex88/
+├── current -> v0.6.34
+├── v0.6.33/            previous version, kept for rollback
+├── v0.6.34/            installed version
+└── pex88_kb/           shared problem library
+```
+
+Version directories are `root:root`, read-only for users. The shared problem
+library is writable by `user1` and `user2`.
+
+## 2. ACL
+
+```bash
+chmod -R u=rwX,g=rX,o= /opt/pex88
+setfacl -R  -m u:user1:rX,u:user2:rX /opt/pex88
+setfacl -R -d -m u:user1:rX,u:user2:rX /opt/pex88
+setfacl -R  -m u:user1:rwX,u:user2:rwX /opt/pex88/pex88_kb
+chmod 1770 /opt/pex88/pex88_kb/inbox
+```
+
+Do not use a Unix group for access; the ACL is the source of truth.
+
+## 3. Account setup
+
+Each account runs once:
+
+```bash
+bash /opt/pex88/current/install.sh
+source ~/.bashrc
+pex88 restart
+pex88 url
+```
+
+Ports are fixed: user1 `8901`, user2 `8902`. Tokens live in `~/.pex88/` with
+mode `0600`. Do not write a site-wide or user `cdsinit`; the Virtuoso menu is
+loaded manually from `skill/pex88_menu.il`.
+
+## 4. Upgrade
+
+```bash
+# build the package elsewhere, copy to /tmp, then as root:
+tar xzf pex88_v<ver>_<stamp>.tar.gz -C /tmp/pex88_root_<tag>
+cp -a /tmp/pex88_root_<tag>/pex88_v<ver>_<stamp> /opt/pex88/v<ver>
+chown -R root:root /opt/pex88/v<ver>
+chmod -R u=rwX,g=rX,o= /opt/pex88/v<ver>
+setfacl -R -m u:user1:rX,u:user2:rX /opt/pex88/v<ver>
+ln -sfn v<ver> /opt/pex88/current
+su - user1 -c 'source ~/.bashrc; pex88 restart'
+su - user2 -c 'source ~/.bashrc; pex88 restart'
+```
+
+The deploy script compares the bundled and shared `causes.json` and only
+overwrites when the bundled version is higher, after a timestamped backup.
+
+## 5. Rollback
+
+```bash
+ln -sfn v<old> /opt/pex88/current
+cp -a /opt/pex88/pex88_kb/causes.json.bak.<stamp> \
+      /opt/pex88/pex88_kb/causes.json
+```
+
+Restart both accounts. Tool version and problem library roll back
+independently.
+
+## 6. Problem-library upgrade
+
+1. `pex88 triage --since 30 --out <writable-dir>`.
+2. Read `log_paths.run` and `lvs_report`; do not trust the first line alone.
+3. Decide: new cause, narrow an existing rule, or record only.
+4. Edit the bundled `kb/causes.json`; a new cause is a minor bump.
+5. Test with a real fragment or a synthetic string; confirm old samples are
+   not stolen.
+6. Show the diff to the owner before deploying.
+7. Deploy with a backup; verify `pex88 help --list` and the `version`.
+8. Move reviewed summaries from `inbox/` to `archive/`.
+
+## 7. Health checks
+
+```bash
+curl -sI http://127.0.0.1:8901/ | grep Server
+pex88 status
+pgrep -af "pex88.py serve"
+```
+
+`~/.pex88/logs/web.log` is the service log; the task log is under each job.
+
+## 8. Configuration and state backups
+
+`pex88 backup` keeps the small files that cannot be regenerated. A snapshot is
+a plain copy taken **before** the write, so it always holds the previous value:
+
+| Key | File |
+|---|---|
+| `config.json` | `~/.pex88/config.json` |
+| `token` | `~/.pex88/token` |
+| `stats/stage_times.json` | `~/.pex88/stats/stage_times.json` |
+| `kb/...` | the shared problem library |
+| `site/...` | `site/access.yaml` |
+
+Writes through `atomic_write_json()` are snapshotted automatically; the token
+and the legacy-key migration call the same helper directly. Identical content
+is skipped, so a repeated save costs nothing.
+
+```bash
+pex88 backup status                      # objects, counts, size, latest stamp
+pex88 backup list --key config.json      # every snapshot of one object
+pex88 backup snapshot --all --reason manual
+pex88 backup snapshot --site --reason policy-edit   # before editing access.yaml
+pex88 backup restore --key config.json --stamp 20261210-031000
+pex88 backup prune --days 360
+```
+
+Storage defaults to `/opt/pex88_backup/<user>/objects/<key>` and falls back to
+`~/.pex88/backup` when that path is not writable (`PEX88_BACKUP_ROOT`
+overrides). Retention is 360 days and at most 500 snapshots per key.
+
+### Health
+
+A backup that stops working must not fail silently, so the daily run writes a
+heartbeat and every failure is recorded:
+
+```bash
+pex88 backup status     # exits 1 when the store is stale or erroring
+pex88 status            # backup_ok / backup_reasons / backup_heartbeat fields
+```
+
+`health()` reports a problem when no baseline has run for 48 hours, when any
+snapshot failed in the last 24 hours (`<store>/errors.log`, last 200 lines), or
+when the store is not writable. `pex88 status` exits 0 either way and only
+prints `warning: backup: ...` to stderr, so callers never mistake a stale
+backup for a broken tool.
+
+A restore keeps the version it overwrites (`before-restore`), so a restore of
+the wrong stamp is itself reversible. Job metadata, task directories, OA views
+and caches are out of scope: they are regenerable or too large to copy on
+every write.
+
+## 9. Host and technology profiles
+
+Profiles are data, not code:
+
+```text
+config/technologies/*.yaml    package defaults
+config/hosts/*.yaml           package defaults (pexhost, buildhost, generic)
+site/technologies/*.yaml      site overrides (optional)
+site/hosts/*.yaml             site overrides (optional)
+```
+
+Host selection: `PEX88_HOST` > `host` in `~/.pex88/config.json` > hostname match
+> `generic`. Inspect and validate:
+
+```bash
+pex88 config paths
+pex88 config show --tech t28
+pex88 config check --deep
+```
+
+`--deep` checks required files, tool commands and `version_min`. A job records
+`profile.digest` in its JSON so the resolved configuration can be reproduced.
+
+## 10. Access policy
+
+`site/access.yaml` (or the packaged `config/access.yaml`) limits which
+technologies an account can submit:
+
+```yaml
+default_policy: deny
+admins: [user1]
+accounts:
+  user1:  [gf45, t28, t12, gf22]
+  user2: [t28, t12]
+```
+
+The effective list is `accounts[account] ∩ host.enabled_technologies`; admins
+see every technology. Denied technologies disappear from the web form and are
+rejected by `/api/run` and the CLI with 403 or an error. Existing jobs stay
+readable. Check with:
+
+```bash
+pex88 access --account user2
+```
+

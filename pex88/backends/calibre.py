@@ -1,0 +1,523 @@
+"""Calibre PEX backends for T28 (xRC), T12 (xACT) and GF22 (xACT template).
+
+The command sequences and deck patches come from the verified pexhost smoke
+runs.  Everything technology-specific is read from ``technologies.py`` so a
+new host only changes paths in config.json.
+"""
+
+import errno
+import os
+import re
+import shutil
+from pathlib import Path
+
+from ..cdl import parse_subckt
+from ..export import export_lib, new_task_dir, stage_inputs_file
+from .. import lvsopts, paths, profile
+from ..technologies import technology
+from ..util import ToolError, now_iso, read_text, run_cmd, tail_lines, which
+
+
+def _log(task, text):
+    path = Path(task) / "logs" / "run.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(text.rstrip("\n") + "\n")
+        handle.flush()
+
+
+def _stage(update, task, name, pct):
+    _log(task, "\n===== [%s] %s =====" % (now_iso(), name))
+    update(stage=name, stage_status="running", stage_started=now_iso(), progress=pct)
+
+
+def _run(cmd, task, cfg, update, env=None, stdin_path=None):
+    full_env = profile.environment(cfg)
+    full_env.update({key: str(value) for key, value in (env or {}).items()})
+    return run_cmd(
+        cmd, cwd=task, log_path=Path(task) / "logs" / "run.log",
+        env=full_env, timeout=cfg.get("stage_timeout_sec"),
+        stdin_path=stdin_path,
+        on_pid=lambda pid: update(cmd_pid=pid),
+    )
+
+
+def _check_cancel(job):
+    if job.get("status") == "cancelled":
+        raise ToolError("Job cancelled")
+
+
+def backend_flavor(tech, tech_id=""):
+    """Which deck flow to run; profiles carry it, old profiles fall back."""
+    return (tech or {}).get("backend_flavor") or (
+        "gf22" if tech_id == "gf22" else "tsmc")
+
+
+def deck_family(tech, tech_id=""):
+    """Which PDK family the deck belongs to (t28/t12/gf22)."""
+    return (tech or {}).get("deck_family") or tech_id or ""
+
+
+def _prepare(job, cfg, tech, update):
+    """Create the task directory and stage GDS/CDL, mirroring PEX45 GF45."""
+    spec = job["spec"]
+    cell = spec.get("cell") or ""
+    if not cell:
+        raise ToolError("Missing cell name")
+    source_task = None
+    if spec.get("task_dir"):
+        candidate = Path(spec["task_dir"]).expanduser().resolve()
+        if candidate.is_dir():
+            source_task = candidate
+    task = new_task_dir(spec.get("out_root") or tech["out_root"], cell, layout="v2")
+    update(task_dir=str(task), cell=cell,
+           source_task_dir=str(source_task) if source_task else "")
+    _stage(update, task, "prepare", 5)
+
+    gds = task / "in" / ("%s.gds" % cell)
+    cdl = task / "in" / ("%s.cdl" % cell)
+    if spec.get("mode") == "lib":
+        if not spec.get("lib") or not spec.get("cdslib"):
+            raise ToolError("library mode requires library and cds.lib")
+        layer_map = (tech.get("settings") or {}).get("layer_map")
+        if not layer_map:
+            raise ToolError("%s library mode needs a layer_map in its technology settings" % tech["label"])
+        _log(task, "Exporting from Virtuoso library: lib=%s cell=%s" % (spec["lib"], cell))
+        export_lib(task, cell, spec["lib"], spec.get("view", "layout"),
+                   spec.get("cdl_view", "schematic"), spec["cdslib"], layer_map)
+    else:
+        gds_src, cdl_src = spec.get("gds"), spec.get("cdl")
+        if source_task and (not gds_src or not cdl_src):
+            gds_src = gds_src or str(source_task / "in" / ("%s.gds" % cell))
+            cdl_src = cdl_src or str(source_task / "in" / ("%s.cdl" % cell))
+        if not gds_src or not cdl_src:
+            raise ToolError("File mode requires both GDS and CDL")
+        _log(task, "Copying inputs: %s / %s" % (gds_src, cdl_src))
+        stage_inputs_file(task, cell, gds_src, cdl_src, layout="v2")
+
+    if not gds.is_file() or not gds.stat().st_size:
+        raise ToolError("GDS missing or empty: %s" % gds)
+    if not cdl.is_file() or not cdl.stat().st_size:
+        raise ToolError("CDL missing or empty: %s" % cdl)
+    sub = parse_subckt(cdl, cell)
+    if not sub or sub["name"].lower() != cell.lower():
+        raise ToolError("Requested top %r has no matching .SUBCKT in %s" % (cell, cdl.name))
+    _log(task, "CDL top: %s; %d pins" % (sub["name"], len(sub["pins"])))
+    update(pins=sub["pins"], cdl_subckt=sub["name"])
+    update(stage_status="done", stage_finished=now_iso(), progress=10)
+    return task, gds, cdl, sub
+
+
+def _copy(src, dst):
+    src = Path(src)
+    if not src.is_file() or not src.stat().st_size:
+        raise ToolError("PDK asset missing or empty: %s" % src)
+    shutil.copy2(src, dst)
+    return dst
+
+
+def _contains(path, needle):
+    """True when *needle* occurs in the file, scanned in 4 MiB chunks."""
+    if not needle:
+        return False
+    needle = needle.encode() if isinstance(needle, str) else needle
+    tail = b""
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(4 * 1024 * 1024)
+            if not chunk:
+                return False
+            if needle in tail + chunk:
+                return True
+            tail = chunk[-len(needle):]
+
+
+def _stage_rules(settings, task):
+    """Stage the rules file: link it unless a path rewrite is still needed."""
+    src = Path(settings["rules"])
+    dst = Path(task) / "pdk" / "rules"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    old = settings.get("rules_rewrite_from") or ""
+    new = settings.get("rules_rewrite_to") or ""
+    if old and _contains(src, old):
+        with src.open("rb") as fh, dst.open("xb") as out:
+            for line in fh:
+                out.write(line.replace(old.encode(), new.encode()))
+        return dst
+    return _link_or_copy(src, dst)
+
+
+def _rewrite_t12_rule_includes(pdk):
+    """Point the small T12 rules file at its siblings in pdk/."""
+    rules = Path(pdk) / "rules"
+    if not rules.is_file() or rules.stat().st_size > 64 * 1024:
+        return
+    text = rules.read_text(encoding="utf-8", errors="replace")
+    changed = text
+    for name in ("rules.C", "rules.R", "rules.xact"):
+        changed = re.sub(r'(?im)^(\s*)include\s+%s\s*$' % re.escape(name),
+                         lambda m, n=name: '%sinclude "%s"' % (m.group(1), Path(pdk) / n),
+                         changed)
+    if changed != text:
+        rules.write_text(changed, encoding="utf-8")
+
+
+def _rewrite_deck_paths(text, pdk):
+    """Make PDK includes absolute so the deck can live in decks/."""
+    pdk = Path(pdk)
+    text = re.sub(r'(?im)^(\s*)include\s+\./rules\s*$',
+                  lambda m: '%sinclude "%s"' % (m.group(1), pdk / "rules"), text)
+    text = text.replace('PEX BA MAPFILE "./BA_mapping"',
+                        'PEX BA MAPFILE "%s"' % (pdk / "BA_mapping"))
+    text = text.replace("include xact_mapping_9m",
+                        'include "%s"' % (pdk / "xact_mapping_9m"))
+    return text
+
+
+def _link_or_copy(src, dst):
+    """Stage a large PDK rule file without duplicating its bytes.
+
+    Prefer a hard link (same inode, no extra space, survives PDK path moves),
+    fall back to a symlink when the task directory is on another filesystem,
+    and copy only when neither link type is permitted.
+    """
+    src = Path(src)
+    if not src.is_file() or not src.stat().st_size:
+        raise ToolError("PDK asset missing or empty: %s" % src)
+    dst = Path(dst)
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    try:
+        os.link(src, dst)
+        return dst
+    except OSError as exc:
+        if exc.errno not in (errno.EXDEV, errno.EPERM, errno.EACCES,
+                             errno.EMLINK, errno.EOPNOTSUPP, errno.ENOSYS):
+            raise
+    try:
+        os.symlink(src.resolve(), dst)
+        return dst
+    except OSError:
+        shutil.copy2(src, dst)
+        return dst
+
+
+def _include_source_added(cdl, added):
+    """Add the PDK source.added include so fixed passives netlist correctly.
+
+    auCdl exports fixed resistors/capacitors (rupolym, cfmom_2t, ...) as X
+    instances but does not emit their definitions; the PDK ships empty
+    .SUBCKT stubs in source.added. Calibre refuses such a source with
+    "No matching .SUBCKT" unless the file is included.
+    """
+    cdl, added = Path(cdl), Path(added)
+    if not cdl.is_file() or not added.is_file():
+        return
+    text = cdl.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"(?im)^\s*\.INCLUDE\s+.*source\.added", text):
+        return
+    line = '.INCLUDE "%s"\n' % added.resolve()
+    cdl.write_text(line + text, encoding="utf-8")
+
+
+def _sub_once(text, pattern, replacement, what):
+    result, count = re.subn(pattern, replacement, text, count=1, flags=re.M)
+    if count != 1:
+        raise ToolError("Deck changed: expected one %s, found %d" % (what, count))
+    return result
+
+
+def _netlist_format(name):
+    return {"dspf": ("DSPF", "dspf"), "spectre": ("SPECTRE", "spectre"),
+            "calibreview": ("CALIBREVIEW", "calibreview"),
+            "hspice": ("HSPICE", "pex.netlist")}[name]
+
+
+def _patch_tsmc_deck(text, cell, fmt, level):
+    """Patch the TSMC wrapper: inputs, report, one output format, gate level."""
+    text = _sub_once(text, r'^[ \t]*LAYOUT PRIMARY[ \t]+"lvs_top"[ \t]*$',
+                     'LAYOUT PRIMARY "%s"' % cell, "LAYOUT PRIMARY")
+    text = _sub_once(text, r'^[ \t]*LAYOUT PATH[ \t]+"lvs_top\.gds"[ \t]*$',
+                     'LAYOUT PATH "in/%s.gds"' % cell, "LAYOUT PATH")
+    text = _sub_once(text, r'^[ \t]*SOURCE PRIMARY[ \t]+"lvs_top"[ \t]*$',
+                     'SOURCE PRIMARY "%s"' % cell, "SOURCE PRIMARY")
+    text = _sub_once(text, r'^[ \t]*SOURCE PATH[ \t]+"lvs_top\.cdl"[ \t]*$',
+                     'SOURCE PATH "in/%s.cdl"' % cell, "SOURCE PATH")
+    text = _sub_once(text, r'^[ \t]*LVS REPORT[ \t]+"lvs\.rep"[ \t]*$',
+                     'LVS REPORT "lvs/lvs.report"', "LVS REPORT")
+    keyword, ext = _netlist_format(fmt)
+    line = 'PEX NETLIST "out/%s.%s" %s LAYOUTNAMES GROUND VSS LOCATION RCNAMED' % (cell, ext, keyword)
+    text, count = re.subn(r'^[ \t]*PEX NETLIST[ \t]+"net\.dist"[ \t]+(?:HSPICE|DSPF|SPECTRE|CALIBREVIEW)[^\n]*$',
+                          line, text, count=1, flags=re.M)
+    if count != 1:
+        raise ToolError("Deck changed: expected one active PEX NETLIST output")
+    text = re.sub(r'^([ \t]*PEX NETLIST SIMPLE\b)', r'//\1', text, flags=re.M)
+    if level == "gate":
+        text, count = re.subn(r'^(LVS RECOGNIZE GATES[ \t]+)NONE[ \t]*$', r'\1ALL', text, count=1, flags=re.M)
+        if count != 1:
+            raise ToolError("Deck has no 'LVS RECOGNIZE GATES NONE' to switch to gate level")
+    return text
+
+
+def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=None):
+    settings = tech["settings"]
+    deck = Path(settings["deck"])
+    if not deck.is_file():
+        raise ToolError("PDK deck not found: %s" % deck)
+    text = deck.read_text(encoding="utf-8", errors="replace")
+    text = _patch_tsmc_deck(text, cell, fmt, level)
+    if lvs:
+        text = lvsopts.apply_virtual_connect(
+            text, lvs.get("virtual_connect"), lvs.get("names") or [])
+    pdk = Path(deck).parent
+    task_pdk = Path(task) / "pdk"
+    task_pdk.mkdir(parents=True, exist_ok=True)
+    text = _rewrite_deck_paths(text, task_pdk)
+    (Path(task) / "decks" / "lvs.deck").write_text(text, encoding="utf-8")
+    header = 'tvf::VERBATIM {\n#DEFINE RC_DECK'
+    if not re.search(r'PEX EXTRACT TEMPERATURE', text):
+        header += '\nPEX EXTRACT TEMPERATURE %d' % int(temp)
+    pex, count = re.subn(r'tvf::VERBATIM[ \t]*\{', header, text, count=1)
+    if count != 1:
+        raise ToolError("Missing TVF verbatim block in PDK wrapper")
+    (Path(task) / "decks" / "pex.deck").write_text(pex, encoding="utf-8")
+
+    # T12's dfm_device includes ./DFM/variable_file relative to the run
+    # directory, so DFM stays at the task root as a link into the PDK.
+    # T28 includes the PDK DFM by absolute path and needs no copy.
+    if family == "t12":
+        dfm = pdk / "DFM"
+        if not dfm.is_dir():
+            raise ToolError("PDK DFM directory missing: %s" % dfm)
+        try:
+            os.symlink(dfm.resolve(), Path(task) / "DFM")
+        except OSError:
+            shutil.copytree(dfm, Path(task) / "DFM")
+    for entry in ("source.added", "xcell"):
+        _copy(pdk / entry, task_pdk / entry)
+    _include_source_added(task / "in" / ("%s.cdl" % cell), task_pdk / "source.added")
+    if family == "t28":
+        for entry in ("xrc_mapping", "BA_mapping"):
+            _copy(pdk / entry, task_pdk / entry)
+        _stage_rules(settings, task)
+    else:
+        corner_id = corner or tech["default_corner"]
+        base = Path(settings["corner_root"]) / corner_id / "Tech"
+        # typical/ puts the tech files directly; cbest/ etc. use one
+        # <corner>/ subdirectory (the _T variant is a temperature-adjusted copy).
+        techdir = base if (base / "rules").is_file() else base / corner_id
+        if not (techdir / "rules").is_file():
+            raise ToolError("No T12 tech files for corner %s under %s" % (corner_id, base))
+        for entry in ("rules", "rules.C", "rules.R", "rules.xact"):
+            if entry == "rules":
+                # Small wrapper whose include paths are rewritten below, so it
+                # must be a private copy rather than a link into the PDK.
+                shutil.copy2(techdir / entry, task_pdk / entry)
+            else:
+                _link_or_copy(techdir / entry, task_pdk / entry)
+        for pattern in ("*.ptf", "*.mipt"):
+            matches = sorted(techdir.glob(pattern))
+            if not matches:
+                raise ToolError("Missing %s under %s" % (pattern, techdir))
+            for match in matches:
+                _link_or_copy(match, task_pdk / match.name)
+        for key in ("ba_mapping", "xact_mapping"):
+            _copy(settings[key], task_pdk / Path(settings[key]).name)
+        _rewrite_t12_rule_includes(task_pdk)
+    return Path(task) / "decks" / "lvs.deck", Path(task) / "decks" / "pex.deck"
+
+
+def _gf22_deck(template, cell, stack_dir, corner, fmt, temp=27):
+    text = template
+    keyword, ext = _netlist_format(fmt)
+    values = {"<layout.gds>": "in/%s.gds" % cell, "<topcell>": cell,
+              "<source.cdl>": "in/%s.cdl" % cell, "<beol_stack>": stack_dir,
+              "<corner>": corner}
+    for key, value in values.items():
+        if key not in text:
+            raise ToolError("Missing %s in GF22 official template" % key)
+        text = text.replace(key, value)
+    text, count = re.subn(r'^([ \t]*PEX NETLIST[ \t]+)"[^"]+"[ \t]+DSPF[^\n]*$',
+                          r'\1"%s.%s" %s LAYOUTNAMES RCNAMED LOCATION' % (cell, ext, keyword),
+                          text, count=1, flags=re.M)
+    if count != 1:
+        raise ToolError("GF22 template has no active PEX NETLIST DSPF line")
+    text, count = re.subn(r'^([ \t]*PEX EXTRACT TEMPERATURE[ \t]+)\d+',
+                          lambda m: m.group(1) + str(int(temp)), text, count=1, flags=re.M)
+    if count != 1:
+        raise ToolError("GF22 template has no PEX EXTRACT TEMPERATURE line")
+    return text
+
+
+def _lvs_source_detail(task):
+    """Pull the netlist-compiler errors out of lvs.report for the job message."""
+    report = paths.lvs_report(task)
+    if not report.is_file():
+        return ""
+    errors = []
+    for line in read_text(report).splitlines()[:80]:
+        low = line.strip().lower()
+        if low.startswith("error:") or "no matching" in low:
+            errors.append(line.strip())
+    return "; ".join(errors[:6])
+
+
+def _run_tsmc(task, cfg, update, family, threads, fmt, level):
+    _stage(update, task, "lvs", 15)
+    lvs_deck = Path(task) / "decks" / "lvs.deck"
+    pex_deck = Path(task) / "decks" / "pex.deck"
+    xcell = Path(task) / "pdk" / "xcell"
+    try:
+        _run([profile.tool_command(cfg, "calibre"), "-lvs", "-hier", "-turbo", str(threads),
+              "-xcell", str(xcell), str(lvs_deck)], task, cfg, update)
+    except ToolError as exc:
+        detail = _lvs_source_detail(task)
+        if detail:
+            raise ToolError("%s | LVS report: %s" % (exc, detail)) from exc
+        raise
+    if not re.search(r"LVS completed\.\s+CORRECT\b", read_text(task / "logs" / "run.log"), re.I):
+        raise ToolError("LVS failed; see lvs.report", tail_lines(task / "logs" / "run.log", 120))
+    if not (task / "svdb").is_dir():
+        raise ToolError("LVS did not produce svdb/")
+    update(stage_status="done", stage_finished=now_iso(), progress=40)
+
+    family_flag = "-xrc" if family == "t28" else "-xact"
+    _stage(update, task, "phdb", 45)
+    _run([profile.tool_command(cfg, "calibre"), family_flag, "-phdb", str(pex_deck)], task, cfg, update)
+    if family == "t28":
+        _stage(update, task, "pdb", 55)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-pdb", "-rcc", str(pex_deck)], task, cfg, update)
+        _stage(update, task, "format", 75)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-fmt", "-rcc", str(pex_deck)], task, cfg, update)
+    else:
+        _stage(update, task, "extract", 60)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-rcc", "-turbo", str(threads), str(pex_deck)],
+             task, cfg, update)
+
+
+def _apply_filters(deck, filters):
+    """Insert opt-in LVS FILTER lines right after the deck's LVS REPORT line."""
+    if not filters:
+        return deck
+    extra = []
+    for entry in filters:
+        if not isinstance(entry, str) or not re.fullmatch(r"[A-Za-z0-9_.]+ OPEN", entry.strip()):
+            raise ToolError("lvs_filter entries must look like 'egncap OPEN'")
+        extra.append("LVS FILTER " + entry.strip())
+    out, done = [], False
+    for line in deck.splitlines():
+        out.append(line)
+        if not done and re.match(r"[ \t]*LVS REPORT\b", line):
+            out.extend(extra)
+            done = True
+    if not done:
+        raise ToolError("Cannot inject lvs_filter: no LVS REPORT in deck")
+    return chr(10).join(out) + chr(10)
+
+
+def _run_gf22(task, cfg, update, tech, cell, threads, fmt, level, corner, temp=27, filters=None,
+              lvs=None):
+    settings = tech["settings"]
+    _stage(update, task, "configure", 12)
+    template = Path(settings["template"]).read_text(encoding="utf-8", errors="replace")
+    deck = _gf22_deck(template, cell, settings["stack_dir"], corner, fmt, temp)
+    deck = _apply_filters(deck, filters or [])
+    if level == "gate":
+        raise ToolError("GF22 deck has no gate-recognition switch; transistor level only")
+    (task / "calibre.run").write_text(deck, encoding="utf-8")
+    (task / "svdb").mkdir(exist_ok=True)
+    env = {"TECHDIR_LVS": settings["techdir_lvs"], "TECHDIR_XACT": settings["techdir_xact"],
+           "BEOL_STACK": settings["beol_stack"], "PKG_OPTION": settings["pkg_option"],
+           "PEX_RUN": "TRUE", "STRESS": "TRUE", "CORNERROUNDING": "TRUE",
+           "NWPROXIMITY": "TRUE", "CHK_PAR_NF": "TRUE",
+           "NETLIST_PRE_LAYOUT_LOCAL": "TRUE", "MASK_STATEMENT": "svdb QUERY XACT"}
+    if lvs:
+        vc = lvsopts.gf22_env(lvs.get("virtual_connect"), lvs.get("names") or [])
+        if vc:
+            env["VIRTUAL_CONNECT"] = vc
+    turbo = ("-turbo", str(threads)) if str(threads) != "1" else ()
+    _stage(update, task, "lvs", 20)
+    _run([profile.tool_command(cfg, "calibre"), "-lvs", "-hier", "-spice", "svdb/design.sp", *turbo, "calibre.run"],
+         task, cfg, update, env=env)
+    if not re.search(r"LVS completed\.\s+CORRECT\b", read_text(task / "logs" / "run.log"), re.I):
+        raise ToolError("GF22 LVS failed; see lvs.report", tail_lines(task / "logs" / "run.log", 120))
+    update(stage_status="done", stage_finished=now_iso(), progress=45)
+    _stage(update, task, "extract", 55)
+    _run([profile.tool_command(cfg, "calibre"), "-xact", "-rcc", "-corner", "all", *turbo, "calibre.run"],
+         task, cfg, update, env=env)
+
+
+def _resolve_output(task, cell, ext):
+    """Return <cell>.<ext>, adopting a corner-suffixed netlist when needed.
+
+    T12's cbest/cworst/... rules define two CC corners, so Calibre writes
+    <cell>_CCworst.<ext> even though the deck asks for <cell>.<ext>. Rename
+    the largest such file so every downstream step sees one fixed name.
+    """
+    task = Path(task)
+    outdir = task / "out" if (task / "out").is_dir() else task
+    expected = outdir / ("%s.%s" % (cell, ext))
+    if expected.is_file():
+        return expected
+    # GF45/GF22 decks name the netlist relatively, so Calibre writes it into
+    # the run directory (task root). v2 tasks still want it in out/.
+    roots = [outdir] if outdir == task else [outdir, task]
+    matches = []
+    for root in roots:
+        matches.extend(p for p in root.glob("%s*.%s" % (cell, ext)) if p.is_file())
+    if matches:
+        best = max(matches, key=lambda p: (p.stat().st_size, p.stat().st_mtime))
+        best.replace(expected)
+    return expected
+
+
+def _tidy_lvs(task):
+    """Move Calibre products that land in the cwd into lvs/."""
+    task = Path(task)
+    lvs = task / "lvs"
+    lvs.mkdir(exist_ok=True)
+    svdb = task / "svdb"
+    if svdb.is_dir() and not (lvs / "svdb").exists():
+        shutil.move(str(svdb), str(lvs / "svdb"))
+    for pattern in ("calibre_erc.*", "lvs.report.ext", "lvs.report"):
+        for path in task.glob(pattern):
+            if path.is_file() and not (lvs / path.name).exists():
+                shutil.move(str(path), str(lvs / path.name))
+
+
+def run(job, cfg, update, tech_id):
+    """Run one Calibre PEX job; stage names follow technologies.py."""
+    tech = technology(cfg, tech_id)
+    if not tech:
+        raise ToolError("Unknown technology: %s" % tech_id)
+    spec = job["spec"]
+    fmt = spec.get("format") or tech["default_format"]
+    level = spec.get("level") or tech["default_level"]
+    threads = int(spec.get("threads") or tech["default_threads"])
+    task, gds, cdl, sub = _prepare(job, cfg, tech, update)
+    cell = sub["name"]
+
+    temp = int(spec.get("temp") or tech.get("default_temp") or 27)
+    lvs = lvsopts.resolve(spec, tech)
+    flavor = backend_flavor(tech, tech_id)
+    family = deck_family(tech, tech_id)
+    if flavor == "gf22":
+        _run_gf22(task, cfg, update, tech, cell, threads, fmt, level,
+                  spec.get("corner") or tech["default_corner"], temp, spec.get("lvs_filter"),
+                  lvs)
+    else:
+        _stage_tsmc(task, tech, cell, fmt, level, family, temp,
+                    spec.get("corner") or tech["default_corner"], lvs)
+        _run_tsmc(task, cfg, update, family, threads, fmt, level)
+
+    keyword, ext = _netlist_format(fmt)
+    output = _resolve_output(task, cell, ext)
+    if not output.is_file() or not output.stat().st_size:
+        raise ToolError("Extraction finished but %s was not produced; see logs/run.log" % output.name)
+    _tidy_lvs(task)
+    report = paths.lvs_report(task, cell)
+    update(stage_status="done", stage_finished=now_iso(), progress=100,
+           outputs={"netlist": str(output), "format": fmt, "level": level,
+                    "report": str(report) if report.is_file() else ""})
+    _log(task, "Extraction complete: %s (%d bytes, %s/%s)" %
+         (output, output.stat().st_size, fmt, level))

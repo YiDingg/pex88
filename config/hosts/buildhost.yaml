@@ -1,0 +1,23 @@
+id: 'buildhost'
+order: 20
+profile_version: 1
+match:
+  hostnames: [centos7]
+  address: 192.0.2.10
+  port: buildhost
+out_root: /work/${user}/PEX88
+pdk_roots:
+  t28: /opt/pdk/TSMC/tsmc28n/1p9m6x1z1u_2v5
+  smic28: /opt/library/SMIC_28/Install_SMIC28-9M
+  smic40: /opt/library/SMIC_40
+tools:
+  calibre:
+    command: /App/mentor/aoi_cal_2023.2_35.23/bin/calibre
+    version_min: '2023.2'
+    version_args: [-v]
+env:
+  LM_LICENSE_FILE: 21000@centos7
+  CDS_LIC_FILE: 5280@centos7
+inherit_env: [HOME, USER]
+shell_hook: null
+enabled_technologies: [t28]

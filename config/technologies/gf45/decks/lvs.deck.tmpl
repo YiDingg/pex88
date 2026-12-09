@@ -1,0 +1,12 @@
+#!tvf
+tvf::VERBATIM {
+LAYOUT PATH "${gds}"
+LAYOUT SYSTEM GDSII
+LAYOUT PRIMARY "${cell}"
+SOURCE PATH "${subcircuit_cdl}" "${cdl}"
+SOURCE SYSTEM SPICE
+SOURCE PRIMARY "${cell}"
+LVS REPORT "${report}"
+LVS SUMMARY REPORT "${summary}"${virtual_connect}
+}
+source "${lvs_deck}"

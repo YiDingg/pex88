@@ -1,0 +1,20 @@
+id: generic
+order: 90
+profile_version: 1
+match:
+  hostnames: []
+out_root: ${home}/pex88-work
+pdk_roots:
+  gf45: /path/to/pdk-45SPCLO
+  t28: /path/to/pdk-tsmc28n
+  t12: /path/to/pdk-tsmcN12
+  gf22: /path/to/pdk-22FDX
+tools:
+  calibre:
+    command: calibre
+  starrc:
+    command: StarXtract
+inherit_env: [HOME, USER]
+env: {}
+shell_hook: null
+enabled_technologies: [gf45, t28, t12, gf22]

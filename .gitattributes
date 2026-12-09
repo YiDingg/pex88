@@ -1,0 +1,6 @@
+# PEX88 runs on Linux; every text file must keep LF endings so a Windows
+# checkout does not break bin/pex88, install.sh or the deck templates.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary

@@ -1,0 +1,16 @@
+#!/bin/bash
+# PEX88 CLI wrapper: strip Cadence's bundled Python from LD_LIBRARY_PATH so the
+# system /usr/bin/python3 does not load a mismatched libpython and lose its prefix.
+set -u
+unset PYTHONHOME PYTHONPATH
+# Shared installs are read-only: keep Python from writing __pycache__ there,
+# and let every user pick up their own ~/.pex88/config.json.
+export PYTHONDONTWRITEBYTECODE=1
+export PEX88_CONFIG="${PEX88_CONFIG:-$HOME/.pex88/config.json}"
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    LD_LIBRARY_PATH=$(printf '%s' "$LD_LIBRARY_PATH" | tr ':' '\n' \
+        | grep -vE '/python[^/]*/.*/lib/?$|/tools\.lnx86/python/64bit/lib/?$' | paste -sd: -)
+    export LD_LIBRARY_PATH
+fi
+HERE="$(dirname "$(readlink -f "$0")")"
+exec /usr/bin/python3 "$HERE/pex88.py" "$@"

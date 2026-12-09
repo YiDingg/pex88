@@ -1,0 +1,47 @@
+#!/bin/bash
+# One-shot release build: rebuild docs, run checks, tar the source tree, print MD5.
+#
+#   bash tools/package.sh               # stamp = the stamp in this directory name
+#   bash tools/package.sh 20261209-0640  # explicit stamp
+#   bash tools/package.sh --force        # allow replacing an existing tarball
+#
+# The docs step is unconditional: build_docs.py is cheap and it is the step that
+# gets forgotten, which is exactly what prepackage_check.sh fails on.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PYTHON="${PYTHON:-python3}"
+VER=$(tr -d '[:space:]' < VERSION)
+DIR=$(basename "$PWD")
+FORCE=""
+STAMP=""
+for arg in "$@"; do
+    case "$arg" in
+        --force) FORCE=1 ;;
+        *) STAMP="$arg" ;;
+    esac
+done
+if [ -z "$STAMP" ]; then
+    # pex88_v0.6.35_20261209-0550 -> 20261209-0550
+    STAMP=$(printf '%s' "$DIR" | sed -n 's/^pex88_v[0-9.]*_\([0-9]\{8\}-[0-9]\{4\}\)$/\1/p')
+fi
+[ -n "$STAMP" ] || { echo "error: cannot derive stamp; pass YYYYMMDD-HHMM" >&2; exit 2; }
+
+echo "== rebuild docs =="
+"$PYTHON" tools/build_docs.py
+
+echo "== checks =="
+bash tools/prepackage_check.sh
+
+OUT="$(dirname "$PWD")/pex88_v${VER}_${STAMP}.tar.gz"
+if [ -e "$OUT" ] && [ -z "$FORCE" ]; then
+    echo "error: $OUT exists; rerun with --force or a new stamp" >&2
+    exit 3
+fi
+tar czf "$OUT" -C "$(dirname "$PWD")" \
+    --exclude='__pycache__' --exclude='*.pyc' --exclude='.git' "$DIR"
+SIZE=$(wc -c < "$OUT")
+MD5=$(md5sum "$OUT" | cut -d' ' -f1)
+echo "== package =="
+echo "file  $OUT"
+echo "size  $SIZE bytes"
+echo "md5   $MD5"

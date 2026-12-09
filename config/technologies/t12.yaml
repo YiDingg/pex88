@@ -1,0 +1,48 @@
+id: t12
+order: 30
+label: T12 (tsmcN12)
+detail: CLN12FFC+ · Calibre xACT
+profile_version: 1
+backend: calibre_xact
+backend_flavor: tsmc
+deck_family: t12
+pdk: t12
+enabled: true
+capabilities:
+  netlist_ext: null
+  has_level: true
+  clean_svdb: true
+  starrc_outputs: false
+corners: [typical, cbest, cworst, rcbest, rcworst]
+default_corner: typical
+formats:
+  - {id: dspf, label: DSPF}
+  - {id: spectre, label: SPECTRE}
+default_format: dspf
+levels:
+  - {id: transistor, label: Transistor}
+  - {id: gate, label: Gate}
+default_level: transistor
+show_power_nets: true
+show_temperature: true
+default_threads: 16
+default_temp: 27
+out_subdir: T12
+stages:
+  - {id: prepare, label: Prepare}
+  - {id: lvs, label: Calibre LVS}
+  - {id: phdb, label: PHDB}
+  - {id: extract, label: xACT extract}
+settings:
+  tech_lib: tsmcN12
+  deck: ${pdk.t12}/09_pdk_fullcustom/N12FFC/PDK/Calibre/lvs/calibre.lvs
+  corner_root: ${pdk.t12}/04_rc_extraction/xact_1.0p2a
+  ba_mapping: ${pdk.t12}/03_device_models/tn12crsp002c1_1_0c/DFM_LVS_RC_CALIBRE_N12FFCplus_1p10m_ALRDL.v1.0c_all/profile/CALIBRE_FLOW/BA_mapping
+  xact_mapping: ${pdk.t12}/03_device_models/tn12crsp002c1_1_0c/DFM_LVS_RC_CALIBRE_N12FFCplus_1p10m_ALRDL.v1.0c_all/profile/CALIBRE_FLOW/XACT_MAP/xact_mapping_9m
+  layer_map: ${pdk.t12}/09_pdk_fullcustom/N12FFC/PDK/tsmcN12/tsmcN12.layermap
+requires:
+  files:
+    - ${settings.deck}
+    - ${settings.corner_root}
+    - ${settings.layer_map}
+  commands: [calibre]

@@ -1,0 +1,54 @@
+id: gf45
+order: 10
+label: GF45 (45SPCLO)
+detail: 45SPCLO · StarRC PEX
+profile_version: 1
+backend: starrc
+backend_flavor: starrc
+deck_family: gf45
+pdk: gf45
+enabled: true
+capabilities:
+  netlist_ext: spf
+  has_level: false
+  clean_svdb: false
+  starrc_outputs: true
+corners: [nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin, SigCmax, SigCmin]
+default_corner: nominal
+formats:
+  - {id: dspf, label: DSPF}
+default_format: dspf
+levels:
+  - {id: transistor, label: Transistor}
+default_level: transistor
+show_power_nets: true
+show_temperature: true
+default_threads: 8
+default_temp: 27
+out_subdir: GF45
+stages:
+  - {id: prepare, label: Prepare}
+  - {id: lvs, label: Calibre LVS}
+  - {id: query, label: Calibre Query}
+  - {id: starrc, label: StarRC extraction}
+  - {id: template, label: Post-layout template}
+decks:
+  lvs: gf45/decks/lvs.deck.tmpl
+  star: gf45/decks/star.cmd.tmpl
+settings:
+  tech_lib: 45spclo
+  pdk_root: ${pdk.gf45}
+  models_dir: ${pdk.gf45}/pdk-45SPCLO-V1.0_7.1c_Models_Spectre/Models/Spectre/models
+  lvs_deck: ${pdk.gf45}/Calibre/LVS/45spclo.lvs.cal
+  techdir_lvs: ${pdk.gf45}/Calibre/LVS
+  subcircuit_cdl: ${pdk.gf45}/DesignEnv/VirtuosoOA/libs/45spclo/subcircuit.cdl
+  layer_map: ${pdk.gf45}/DesignEnv/VirtuosoOA/libs/45spclo/45spclo.layermap
+  starrc_template: ${pdk.gf45}/StarRC/template/45spclo_StarRC_template.cmd
+  techfiles: ${pdk.gf45}/StarRC/Techfiles/9LM_5Mx_1Bx_2Ux_LB
+requires:
+  files:
+    - ${settings.lvs_deck}
+    - ${settings.subcircuit_cdl}
+    - ${settings.starrc_template}
+    - ${settings.techfiles}
+  commands: [calibre, StarXtract]

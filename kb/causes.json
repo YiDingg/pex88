@@ -1,0 +1,436 @@
+{
+  "version": "3.1.0",
+  "updated": "2026-12-09",
+  "note": "Patterns are Python regular expressions, case-insensitive. Most specific causes first; the matcher prefers more matched patterns.",
+  "causes": [
+    {
+      "id": "input_file_missing",
+      "title": "Input GDS or CDL file is missing",
+      "stage": [
+        "prepare"
+      ],
+      "any": [
+        "GDS not found",
+        "CDL not found",
+        "input file.*not found"
+      ],
+      "cause": "File mode points at a path that does not exist or is not readable by this account.",
+      "fix": [
+        "Check the GDS and CDL paths on the page; use the Copy button to avoid typos.",
+        "Confirm the files are readable by your account (ls -l).",
+        "For library mode, run Extract GDS / CDL first and let the tool fill the paths."
+      ],
+      "tags": [
+        "input"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "calibre_nonzero_exit",
+      "title": "Calibre exited non-zero during LVS",
+      "stage": [
+        "lvs"
+      ],
+      "any": [
+        "Command failed \\(exit=[1-9][0-9]*\\): .*calibre"
+      ],
+      "cause": "Calibre aborted before producing a usable comparison; the exit code alone does not name the rule.",
+      "fix": [
+        "Read lvs.summary and <cell>.lvs.report for the first Error line.",
+        "Check that the exported GDS contains cells (strmout Cells: 0 means an empty layout).",
+        "Confirm the deck path and TECHDIR_LVS, and that no other job shares the task_dir."
+      ],
+      "tags": [
+        "lvs",
+        "calibre"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "calibre_rule_compile",
+      "title": "Calibre failed to compile the SVRF rules",
+      "stage": [
+        "lvs",
+        "phdb",
+        "pdb",
+        "format",
+        "extract"
+      ],
+      "any": [
+        "Compilation of the SVRF rules failed",
+        "Error INCL[0-9]+",
+        "INCLUDE file.*(not found|No such file)"
+      ],
+      "cause": "A deck INCLUDE could not be opened while Calibre compiled the rules. The first ERROR/INCL line above the summary names the missing file; the exit code alone does not.",
+      "fix": [
+        "Read the first ERROR or Error INCL line above \"Compilation of the SVRF rules failed\".",
+        "Check that the include target exists and is readable from the job directory.",
+        "For T12, keep DFM/ at the job root: dfm_device includes ./DFM/variable_file relative to the run directory."
+      ],
+      "tags": [
+        "calibre",
+        "deck",
+        "include"
+      ],
+      "added": "2026-12-09"
+    },
+    {
+      "id": "cdslib_missing",
+      "title": "cds.lib path does not exist or is unreadable",
+      "stage": [
+        "prepare"
+      ],
+      "any": [
+        "cds\\.lib not found",
+        "cdslib not found"
+      ],
+      "cause": "The library mode needs a cds.lib that lists the design libraries; the given path is missing.",
+      "fix": [
+        "Check the cds.lib path on the page (usually <workspace>/cds.lib).",
+        "Confirm the file is readable by your account.",
+        "Use file mode (GDS + CDL) if you only have exported files."
+      ],
+      "tags": [
+        "cdslib",
+        "export"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "library_not_defined",
+      "title": "Library is not defined in cds.lib",
+      "stage": [
+        "prepare"
+      ],
+      "any": [
+        "Library .* is not defined in",
+        "is not defined in .*cds\\.lib"
+      ],
+      "cause": "The named library has no DEFINE entry in the cds.lib (or an INCLUDEd file).",
+      "fix": [
+        "Open cds.lib and confirm a DEFINE <lib> <path> line exists.",
+        "Check INCLUDE files are reachable and contain the library.",
+        "Use the exact library name shown in the Library Manager."
+      ],
+      "tags": [
+        "cdslib"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "empty_gds_schematic_view",
+      "title": "GDS export produced no cells: the layout view was missing or wrong",
+      "stage": [
+        "prepare"
+      ],
+      "any": [
+        "Cells:\\s*0\\b",
+        "did not produce GDS",
+        "strmout.*no cells"
+      ],
+      "cause": "strmout ran against a view that has no layout geometry, so the GDS contains zero cells and every later step fails.",
+      "fix": [
+        "Check that the cell really has a layout view; a schematic-only cell cannot be exported.",
+        "Select view=layout (the menu does this automatically when a layout view exists).",
+        "Confirm the library/cell names in cds.lib point at the intended copy."
+      ],
+      "tags": [
+        "export",
+        "gds"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "tool_restarted",
+      "title": "Web service was restarted while the job was running",
+      "stage": [],
+      "any": [
+        "Tool restarted; job interrupted"
+      ],
+      "cause": "JobManager marks every running/queued job as failed when the service starts, because the worker threads died with the old process.",
+      "fix": [
+        "Check whether the .spf / .cc / .star_sum in the task directory are complete; if so only sim/postsim.scs is missing.",
+        "Run pex88 list before restarting so you do not kill an active job.",
+        "Only web/app.js and web/style.css can change without restarting Python."
+      ],
+      "tags": [
+        "service"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "shared_task_dir",
+      "title": "Two jobs wrote the same task_dir (Calibre svdb conflict)",
+      "stage": [],
+      "any": [
+        "Cannot create file: svdb",
+        "pins\\.off",
+        "unpaired left brace",
+        "PHDB information is not available"
+      ],
+      "cause": "Calibre writes svdb/ and PHDB files into the task directory; concurrent jobs on one directory corrupt each other.",
+      "fix": [
+        "One job per task_dir. Do not click Start extraction twice.",
+        "Let the tool create a new <time>-<serial>_<cell> directory for each run.",
+        "Delete the damaged svdb/, lvs.summary and .sp files, then rerun in a fresh directory."
+      ],
+      "tags": [
+        "lvs",
+        "concurrency"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "empty_cdl",
+      "title": "CDL has only the .SUBCKT shell, no devices",
+      "stage": [
+        "prepare",
+        "lvs"
+      ],
+      "any": [
+        "Nothing in source"
+      ],
+      "cause": "The CDL netlister emitted no X devices, so LVS has no source netlist to compare against.",
+      "fix": [
+        "Netlist with auCdl (simSimulator=auCdl), not the plain cdl view.",
+        "Check that the schematic view really contains devices and that its top .SUBCKT matches the layout top cell.",
+        "Open in/<cell>.cdl; if it only has .SUBCKT/.ENDS, fix the netlisting before rerunning."
+      ],
+      "tags": [
+        "cdl",
+        "lvs"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "numeric_pin_name",
+      "title": "A pin starts with a digit (for example 2VDD)",
+      "stage": [
+        "lvs"
+      ],
+      "any": [
+        "0 on net: 0",
+        "INCORRECT PORTS.*2VDD"
+      ],
+      "cause": "The CDL netlister turns a digit-first pin name into port 0, which Calibre treats as global ground.",
+      "fix": [
+        "Rename the pin in the schematic symbol and the layout to a letter-first name such as VDD2.",
+        "Editing the CDL text alone does not help; Calibre still parses the name as a number.",
+        "Re-export GDS/CDL and rerun LVS."
+      ],
+      "tags": [
+        "pin",
+        "lvs"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "sub_port_missing",
+      "title": "Layout has no real SUB port",
+      "stage": [
+        "lvs"
+      ],
+      "all": [
+        "missing port",
+        "SUB"
+      ],
+      "cause": "The cellview has a virtual terminal for SUB but no p+ tap / metal shape with a matching label.",
+      "fix": [
+        "Add a real substrate tap (RX/BPNH) with M1/M2 connection and place the SUB label on it.",
+        "Alternatively drop SUB from the CDL .SUBCKT port list and treat it as an internal net.",
+        "Do not put the label on an unrelated bus; confirm which net the shape belongs to."
+      ],
+      "tags": [
+        "pin",
+        "lvs"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "query_incomplete",
+      "title": "Calibre Query produced fewer than 11 files",
+      "stage": [
+        "query"
+      ],
+      "any": [
+        "Query produced .*expected 11",
+        "expected 11 .*produced"
+      ],
+      "cause": "svdb/ was not complete, usually because LVS did not finish cleanly or two jobs shared the directory.",
+      "fix": [
+        "Confirm lvs.summary says CORRECT and svdb/ is complete.",
+        "Check that no other job used the same task_dir.",
+        "Clean svdb/ and rerun a single job."
+      ],
+      "tags": [
+        "query"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "starrc_license",
+      "title": "StarRC license or version mismatch",
+      "stage": [
+        "starrc"
+      ],
+      "any": [
+        "BASE_License\\.C@386",
+        "Cannot checkout",
+        "license.*(denied|expired|unavailable)"
+      ],
+      "cause": "The StarRC binary cannot check out a license, or STARRC_HOME and PATH point at different installs.",
+      "fix": [
+        "Use S-2021.06-SP5-6 and confirm echo $STARRC_HOME matches the binary in PATH.",
+        "Run lmstat against SNPSLMD_LICENSE_FILE and check for free seats.",
+        "If all seats are busy, wait for another user's extraction to finish."
+      ],
+      "tags": [
+        "license",
+        "starrc"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "starrc_no_spf",
+      "title": "StarRC did not produce a valid .spf",
+      "stage": [
+        "starrc"
+      ],
+      "any": [
+        "StarRC did not produce a valid \\.spf"
+      ],
+      "cause": "Extraction failed inside StarRC; the wrapper could not find the expected output.",
+      "fix": [
+        "Check TCAD_GRD_FILE, MAPPING_FILE and POWER_GROUND_NETS in star.cmd.",
+        "Read the Message Summary in <cell>.star_sum and the star/ directory.",
+        "Confirm the .nxtgrd file for the chosen corner exists."
+      ],
+      "tags": [
+        "starrc"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "nxtgrd_missing",
+      "title": "Corner tech file (.nxtgrd) is missing",
+      "stage": [
+        "starrc"
+      ],
+      "any": [
+        "nxtgrd.*(not found|does not exist|No such file)",
+        "Cannot open.*\\.nxtgrd"
+      ],
+      "cause": "The corner name does not map to a file under the PDK Techfiles directory.",
+      "fix": [
+        "List /opt/pdk/45SPCLO/StarRC/Techfiles/9LM_5Mx_1Bx_2Ux_LB and compare with the chosen corner.",
+        "Pick one of nominal / FuncCmax / FuncCmin / FuncRCmax / FuncRCmin / SigCmax / SigCmin.",
+        "Ask the PDK owner if a corner file is genuinely missing."
+      ],
+      "tags": [
+        "starrc",
+        "corner"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "command_not_found",
+      "title": "EDA tool not found on PATH",
+      "stage": [],
+      "any": [
+        "Command not found:"
+      ],
+      "cause": "The shell that started the service or job did not load edaenv.",
+      "fix": [
+        "Log in again or source /opt/license/edaenv.",
+        "Confirm calibre, StarXtract, strmout and si are on PATH.",
+        "Start the web service from a shell that has the EDA environment."
+      ],
+      "tags": [
+        "environment"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "python_libpython",
+      "title": "Python picked up Cadence's bundled libpython",
+      "stage": [],
+      "any": [
+        "No module named 'encodings'"
+      ],
+      "cause": "Cadence's libpython in LD_LIBRARY_PATH breaks the system interpreter prefix.",
+      "fix": [
+        "Always start the tool through bin/pex88; it clears PYTHONHOME/PYTHONPATH and drops the Cadence Python lib path.",
+        "Do not call pex88.py with a bare system python from a Virtuoso shell."
+      ],
+      "tags": [
+        "environment"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "power_ground_missing",
+      "title": "POWER_GROUND_NETS is empty or unmatched",
+      "stage": [
+        "lvs",
+        "starrc"
+      ],
+      "any": [
+        "POWER_GROUND_NETS.*empty",
+        "power/ground.*not found",
+        "no power.*net"
+      ],
+      "cause": "StarRC needs explicit power/ground nets; auto-detection found none or the names do not exist in the netlist.",
+      "fix": [
+        "Fill POWER_GROUND_NETS on the page, for example the auto-detected list from the CDL.",
+        "Check the names against in/<cell>.cdl .SUBCKT ports.",
+        "Rerun after the list is confirmed."
+      ],
+      "tags": [
+        "setup",
+        "starrc"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "lvs_incorrect_generic",
+      "title": "LVS reports INCORRECT connectivity",
+      "stage": [
+        "lvs"
+      ],
+      "any": [
+        "INCORRECT PORTS",
+        "INCORRECT NETS",
+        "INCORRECT INSTANCES"
+      ],
+      "cause": "Layout and source disagree on ports, nets or instances.",
+      "fix": [
+        "Read the INCORRECT section in <cell>.lvs.report.",
+        "Check cell name, pin names and subcircuit.cdl.",
+        "Fix the layout or schematic, re-export and rerun."
+      ],
+      "tags": [
+        "lvs"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "timeout",
+      "title": "A stage exceeded stage_timeout_sec",
+      "stage": [],
+      "any": [
+        "timed out",
+        "Timeout after"
+      ],
+      "cause": "The stage did not finish within the configured timeout.",
+      "fix": [
+        "Check whether the machine is overloaded or the license server is waiting.",
+        "Raise stage_timeout_sec in ~/.pex88/config.json for this cell.",
+        "Rerun and watch logs/run.log."
+      ],
+      "tags": [
+        "timeout"
+      ],
+      "added": "2026-12-02"
+    }
+  ]
+}

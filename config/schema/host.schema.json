@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PEX88 host profile",
+  "type": "object",
+  "required": ["id", "out_root", "pdk_roots"],
+  "properties": {
+    "id": {"type": "string"},
+    "order": {"type": "integer"},
+    "profile_version": {"type": "integer", "minimum": 1},
+    "match": {
+      "type": "object",
+      "properties": {
+        "hostnames": {"type": "array", "items": {"type": "string"}},
+        "address": {"type": "string"},
+        "port": {"type": "integer"}
+      }
+    },
+    "out_root": {"type": "string"},
+    "pdk_roots": {"type": "object", "additionalProperties": {"type": "string"}},
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "command": {"type": "string"},
+          "version_min": {"type": "string"},
+          "version_regex": {"type": "string"}
+        }
+      }
+    },
+    "inherit_env": {"type": "array", "items": {"type": "string"}},
+    "env": {"type": "object", "additionalProperties": {"type": "string"}},
+    "shell_hook": {"type": ["string", "null"]},
+    "enabled_technologies": {"type": "array", "items": {"type": "string"}}
+  }
+}

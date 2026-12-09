@@ -1,0 +1,51 @@
+id: gf22
+order: 40
+label: GF22 (cmos22fdsoi)
+detail: cmos22fdsoi · Calibre xACT
+profile_version: 1
+backend: calibre_xact
+backend_flavor: gf22
+deck_family: gf22
+pdk: gf22
+enabled: true
+capabilities:
+  netlist_ext: null
+  has_level: true
+  clean_svdb: true
+  starrc_outputs: false
+corners: [nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin]
+default_corner: nominal
+formats:
+  - {id: dspf, label: DSPF}
+  - {id: spectre, label: SPECTRE}
+  - {id: calibreview, label: CALIBREVIEW}
+default_format: dspf
+levels:
+  - {id: transistor, label: Transistor}
+default_level: transistor
+show_power_nets: true
+show_temperature: true
+default_threads: 8
+default_temp: 27
+out_subdir: GF22
+stages:
+  - {id: prepare, label: Prepare}
+  - {id: configure, label: Configure deck}
+  - {id: lvs, label: Calibre LVS}
+  - {id: extract, label: xACT extract}
+settings:
+  tech_lib: cmos22fdsoi
+  template: ${pdk.gf22}/PEX/xACT/template/22fdsoi_xACT_template.cmd
+  techdir_lvs: ${pdk.gf22}/LVS/Calibre
+  techdir_xact: ${pdk.gf22}/PEX/xACT
+  stack_dir: 9M_2Mx_5Cx_2Ix_LBthick
+  beol_stack: 9M_2Mx_5Cx_2Ix_LB
+  pkg_option: LBthick
+  layer_map: ${pdk.gf22}/DesignEnv/VirtuosoOA/libs/cmos22fdsoi_tech_9M_2Mx_5Cx_2Ix_LB/cmos22fdsoi_tech_9M_2Mx_5Cx_2Ix_LB.layermap
+  calview_cellmap: ${pdk.gf22}/PEX/xACT/calview/22fdsoi_9M_2Mx_5Cx_2Ix_LBthick_calview.cellmap
+requires:
+  files:
+    - ${settings.template}
+    - ${settings.techdir_lvs}
+    - ${settings.techdir_xact}
+  commands: [calibre]

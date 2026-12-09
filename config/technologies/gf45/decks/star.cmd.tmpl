@@ -1,0 +1,13 @@
+BLOCK: ${cell}
+SKIP_CELLS: !*
+TCAD_GRD_FILE: ${corner_file}
+MAPPING_FILE: ${mapping_file}
+CALIBRE_QUERY_FILE: ${query_path}
+EXTRACTION: RC
+COUPLE_TO_GROUND: NO
+POWER_NETS: ${power_nets}
+POWER_EXTRACT: YES
+NETLIST_FILE: ${cell}.spf
+COUPLING_REPORT_FILE: ${cell}.cc
+NETLIST_IDEAL_SPICE_FILE: ${cell}.spice
+NETLIST_FORMAT: NETNAME

@@ -1,0 +1,24 @@
+id: 'pexhost'
+order: 10
+profile_version: 1
+match:
+  hostnames: [eda]
+  address: 192.0.2.10
+  port: pexhost
+out_root: /work/${user}/PEX88
+pdk_roots:
+  gf45: /opt/pdk/45SPCLO
+  t28: /opt/pdk/TSMC/tsmc28n/1p9m6x1z1u_2v5
+  t12: /opt/pdk/TSMC/T12
+  gf22: /opt/tools/pdk_22FDX-PLUS/22FDX-PLUS/V1.0_4.2
+tools:
+  calibre:
+    command: calibre
+    version_args: [-v]
+  starrc:
+    command: StarXtract
+    version_args: [-v]
+inherit_env: [LM_LICENSE_FILE, CDS_LIC_FILE, CDS_LIC_ONLY, HOME, USER]
+env: {}
+shell_hook: null
+enabled_technologies: [gf45, t28, t12, gf22]

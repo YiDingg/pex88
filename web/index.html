@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PEX88 | Multi-process parasitic extraction</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/parasitics.css">
+  <link rel="stylesheet" href="/reduction.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">PEX88</span>
+      <span class="sub">Multi-process parasitic extraction · GF45 / T28 / T12 / GF22</span>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="docs-btn" id="docs-btn" title="Documentation (F1)">Docs</button>
+      <div class="server" id="server-pill">Local service</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card form-card">
+      <h2>New job</h2>
+      <label class="field">Technology
+        <select id="technology"></select>
+      </label>
+      <p class="hint" id="technology-hint"></p>
+      <div class="row">
+        <label class="field">Format
+          <select id="format"></select>
+        </label>
+        <label class="field">Level
+          <select id="level"></select>
+        </label>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab active" data-mode="lib">Virtuoso library</button>
+        <button type="button" class="tab" data-mode="file">GDS + CDL files</button>
+      </div>
+
+      <form id="run-form">
+        <input type="hidden" id="task_dir">
+
+        <label class="field">Cell name
+          <input id="cell" name="cell" placeholder="e.g. tx_diff_mrm56_51201_r1" required>
+        </label>
+
+        <div id="file-fields" hidden>
+          <label class="field">GDS path
+            <span class="path-row">
+              <input id="gds" placeholder="/work/xxx/.../cell.gds">
+              <button type="button" class="copy-btn" data-browse="gds">Browse</button>
+              <button type="button" class="copy-btn" data-copy="gds">Copy</button>
+            </span>
+          </label>
+          <label class="field">CDL path
+            <span class="path-row">
+              <input id="cdl" placeholder="/work/xxx/.../cell.cdl">
+              <button type="button" class="copy-btn" data-browse="cdl">Browse</button>
+              <button type="button" class="copy-btn" data-copy="cdl">Copy</button>
+            </span>
+          </label>
+          <button type="button" class="ghost" id="detect-btn">Detect pins / power nets from CDL</button>
+        </div>
+
+        <div id="lib-fields">
+          <label class="field">Library
+            <input id="lib" placeholder="e.g. 45spclo">
+          </label>
+          <div class="row">
+            <label class="field">Layout View
+              <input id="view" value="layout">
+            </label>
+            <label class="field">CDL View
+              <input id="cdl_view" value="schematic">
+            </label>
+          </div>
+          <label class="field">cds.lib path
+            <span class="path-row">
+              <input id="cdslib" placeholder="/work/xxx/cds.lib">
+              <button type="button" class="copy-btn" data-browse="cdslib">Browse</button>
+              <button type="button" class="copy-btn" data-copy="cdslib">Copy</button>
+            </span>
+          </label>
+          <button type="button" class="ghost" id="extract-btn">Extract GDS / CDL</button>
+          <p class="hint" id="extract-msg"></p>
+        </div>
+
+        <label class="field">Output root
+          <span class="path-row">
+            <input id="out_root" placeholder="/work/<user>/StarRC_PEX">
+            <button type="button" class="copy-btn" data-browse="out_root">Browse</button>
+            <button type="button" class="copy-btn" data-copy="out_root">Copy</button>
+          </span>
+        </label>
+
+        <label class="field" id="power-field">POWER_GROUND_NETS
+          <input id="power_nets" placeholder="VDD VSS; power and ground nets, space separated">
+        </label>
+
+        <label class="field">Corner
+          <select id="corner"></select>
+        </label>
+        <div class="row">
+          <label class="field" id="temp-field">Temperature (degC)
+            <input id="temp" type="number" min="-40" max="200" step="1" value="27">
+          </label>
+          <label class="field">Threads
+            <input id="threads" type="number" value="8">
+            <small class="field-note">Upper bound for -turbo; PHDB/PDB and small cells may stay single-core.</small>
+          </label>
+        </div>
+
+        <div class="row">
+          <label class="field">LVS options
+            <button type="button" class="ghost" id="lvs-btn">Configure LVS</button>
+            <small class="field-note" id="lvs-note-line"></small>
+          </label>
+          <label class="field" id="auto-plan-field">schrc plan
+            <span class="checkline">
+              <input type="checkbox" id="auto_plan" checked>
+              Generate schrc plan with default setup
+            </span>
+            <small class="field-note">Runs Auto / Keep RC / K=3 / 600 nodes / 25% after a DSPF job finishes, so Generate plan opens instantly.</small>
+          </label>
+        </div>
+
+        <button type="submit" class="primary" id="submit-btn">Start extraction</button>
+        <p class="hint" id="form-msg"></p>
+      </form>
+    </section>
+
+    <section class="card jobs-card">
+      <div class="section-head">
+        <h2>Jobs</h2>
+        <button type="button" class="ghost small" id="refresh-btn">Refresh</button>
+      </div>
+      <div class="jobs-wrap"><div id="jobs" class="jobs"></div></div>
+    </section>
+  </main>
+
+  <section class="card log-card">
+    <div class="section-head">
+      <h2>Log <span class="log-title" id="log-title"></span></h2>
+      <label class="follow"><input type="checkbox" id="follow" checked> Follow</label>
+    </div>
+    <pre id="log" class="log">Select a job above to view its log.</pre>
+  </section>
+
+  <div id="details-modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="details-heading">
+      <div class="section-head">
+        <h2 id="details-heading">Job details</h2>
+        <button type="button" class="ghost small" id="details-close">Close</button>
+      </div>
+      <div id="details-body"></div>
+    </div>
+  </div>
+
+  <div id="view-modal" class="modal" hidden>
+    <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="view-heading">
+      <div class="section-head">
+        <h2 id="view-heading">Create post-sim view</h2>
+        <button type="button" class="ghost small" id="view-close">Close</button>
+      </div>
+      <p class="hint">Cell: <b id="view-cell"></b>. Writes this job's extracted netlist into the
+        library as a text view (DSPF, SPECTRE or CALIBREVIEW) with its <code>master.tag</code>.</p>
+      <label class="field">Library
+        <input id="view-lib" placeholder="e.g. MyLib_stdcells">
+      </label>
+      <label class="field">cds.lib path
+        <input id="view-cdslib" placeholder="/work/xxx/cds.lib">
+      </label>
+      <div class="row">
+        <label class="field">View name
+          <input id="view-name" value="pex88_dspf_tran_nominal_p27C">
+        </label>
+        <label class="field">View type
+          <input id="view-type" value="" readonly>
+        </label>
+      </div>
+      <button type="button" class="primary" id="view-create-btn">Create view</button>
+      <p class="hint" id="view-msg"></p>
+    </div>
+  </div>
+
+  <div id="lvs-modal" class="modal" hidden>
+    <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="lvs-heading">
+      <div class="section-head">
+        <h2 id="lvs-heading">Configure LVS</h2>
+        <button type="button" class="ghost small" id="lvs-close">Close</button>
+      </div>
+      <p class="hint">Stored in your PEX88 profile and reused for the next job of this technology.</p>
+      <label class="field">Virtual connect
+        <select id="lvs-mode">
+          <option value="off">OFF</option>
+          <option value="power_ground">POWER_GROUND_NETS</option>
+          <option value="all_nets">ALL_NETS</option>
+        </select>
+      </label>
+      <p class="hint" id="lvs-note"></p>
+      <label class="field">LVS FILTER (optional)
+        <input id="lvs-filter" placeholder="e.g. egncap OPEN">
+        <small class="field-note">Comma separated; each entry becomes LVS FILTER &lt;entry&gt; in the LVS deck. Only needed when the layout has devices that are absent from the CDL; the GF22 bgr example needs egncap OPEN.</small>
+      </label>
+      <button type="button" class="primary" id="lvs-save">Save</button>
+      <p class="hint" id="lvs-msg"></p>
+    </div>
+  </div>
+
+  <div id="browse-modal" class="modal" hidden>
+    <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="browse-heading">
+      <div class="section-head">
+        <h2 id="browse-heading">Select cds.lib</h2>
+        <button type="button" class="ghost small" id="browse-close">Close</button>
+      </div>
+      <div class="path-row">
+        <button type="button" class="copy-btn" id="browse-up">Up</button>
+        <input id="browse-path" readonly>
+      </div>
+      <div class="browse-list" id="browse-list"></div>
+      <div class="ask-actions">
+        <button type="button" class="primary" id="browse-use" disabled>Use this file</button>
+        <button type="button" class="ghost" id="browse-cancel">Cancel</button>
+      </div>
+      <p class="hint" id="browse-msg"></p>
+    </div>
+  </div>
+
+  <div id="ok-modal" class="modal" hidden>
+    <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="ok-heading">
+      <div class="section-head">
+        <h2 id="ok-heading">Done</h2>
+      </div>
+      <p class="ok-text" id="ok-text"></p>
+      <button type="button" class="primary" id="ok-close">OK</button>
+    </div>
+  </div>
+
+  <div id="ask-modal" class="modal" hidden>
+    <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="ask-heading">
+      <div class="section-head">
+        <h2 id="ask-heading">Continue?</h2>
+      </div>
+      <p class="ok-text" id="ask-text"></p>
+      <input id="ask-input" class="ask-input" hidden>
+      <div class="ask-actions">
+        <button type="button" class="ghost" id="ask-cancel">Cancel</button>
+        <button type="button" class="primary" id="ask-ok">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="plans-modal" class="modal" hidden>
+    <div class="modal-card plans-card" role="dialog" aria-modal="true" aria-labelledby="plans-heading">
+      <div class="section-head">
+        <h2 id="plans-heading">Plans</h2>
+        <button type="button" class="ghost small" id="plans-close">Close</button>
+      </div>
+      <div id="plans-body" class="plans-body">Loading…</div>
+    </div>
+  </div>
+
+  <div id="plan-details-modal" class="modal" hidden>
+    <div class="modal-card plan-details-card" role="dialog" aria-modal="true" aria-labelledby="plan-details-heading">
+      <div class="section-head">
+        <h2 id="plan-details-heading">Plan details</h2>
+        <button type="button" class="ghost small" id="plan-details-close">Close</button>
+      </div>
+      <div id="plan-details-body" class="plan-details-body">Loading…</div>
+    </div>
+  </div>
+
+  <div id="overwrite-modal" class="modal" hidden>
+    <div class="modal-card overwrite-card" role="dialog" aria-modal="true" aria-labelledby="overwrite-heading">
+      <div class="section-head">
+        <h2 id="overwrite-heading">View already exists</h2>
+      </div>
+      <p class="ok-text" id="overwrite-text"></p>
+      <div class="overwrite-meta" id="overwrite-meta" hidden></div>
+      <div class="ask-actions">
+        <button type="button" class="ghost" id="overwrite-cancel">Cancel</button>
+        <button type="button" class="primary danger" id="overwrite-ok">Overwrite</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="paras-modal" id="paras-modal" hidden>
+    <div class="paras-backdrop" data-paras-close></div>
+    <div class="paras-dialog" role="dialog" aria-modal="true" aria-labelledby="paras-title">
+      <header class="paras-head">
+        <div class="paras-head-main">
+          <div class="paras-title-row">
+            <h2 id="paras-title">RC results</h2>
+            <span class="paras-badge" id="paras-badge"></span>
+          </div>
+          <div class="paras-meta" id="paras-meta"></div>
+        </div>
+        <div class="paras-head-actions">
+          <button type="button" class="paras-refresh" id="paras-refresh" title="Re-analyze DSPF">Re-analyze</button>
+          <button type="button" class="paras-close" data-paras-close aria-label="Close">×</button>
+        </div>
+      </header>
+      <nav class="paras-tabs" id="paras-tabs">
+        <button type="button" data-paras-tab="overview" class="active">Overview</button>
+        <button type="button" data-paras-tab="nets">Nets</button>
+        <button type="button" data-paras-tab="coupling">Coupling</button>
+      </nav>
+      <main class="paras-body" id="paras-body">
+        <div class="paras-loading">Loading parasitic data…</div>
+      </main>
+      <aside class="paras-drawer" id="paras-drawer" hidden></aside>
+    </div>
+  </div>
+
+  <div class="red-modal" id="red-modal" hidden>
+    <div class="red-backdrop" data-red-close></div>
+    <div class="red-dialog" role="dialog" aria-modal="true" aria-labelledby="red-title">
+      <header class="red-head">
+        <div>
+          <div class="red-title-row">
+            <h2 id="red-title">Generate schematic with RC</h2>
+            <span class="red-badge" id="red-badge"></span>
+          </div>
+          <div class="red-meta" id="red-meta"></div>
+        </div>
+        <div class="red-head-actions">
+          <button type="button" class="red-plans" id="red-plans" title="Cached plans of this job">View plans</button>
+          <button type="button" class="red-docs" id="red-docs" title="Open the RC setup comparison docs">Docs</button>
+          <button type="button" class="red-close" id="red-close" aria-label="Close">×</button>
+        </div>
+      </header>
+      <main class="red-body">
+        <section class="red-options">
+          <label>View name
+            <input id="red-view" placeholder="pex88_schrc_a_rc_k3_dspf_tran_nominal_p27C">
+          </label>
+          <label>Top K CC
+            <input id="red-kcc" type="number" min="0" max="64" step="1" value="3">
+          </label>
+          <label>Max nodes
+            <input id="red-nodes" type="number" min="32" max="50000" step="1" value="600">
+          </label>
+          <label>Max R error (%)
+            <input id="red-rerr" type="number" min="0" max="100" step="1" value="25">
+          </label>
+          <label>Algorithm
+            <select id="red-algorithm">
+              <option value="auto">Auto</option>
+              <option value="star">Star</option>
+              <option value="tree">Tree</option>
+              <option value="kstar">k-star</option>
+              <option value="ticer_sparse">TICER sparse</option>
+            </select>
+          </label>
+          <label>Ground net
+            <select id="red-ground">
+              <option value="rc">Keep RC</option>
+              <option value="rc_sparse">Simplify R</option>
+              <option value="ideal">Ideal ground</option>
+            </select>
+          </label>
+          <label>Processes
+            <select id="red-processes" title="Worker processes for plan generation; Auto uses min(8, CPUs, nets/8)">
+              <option value="0">Auto</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="4">4</option>
+              <option value="8">8</option>
+              <option value="16">16</option>
+            </select>
+          </label>
+          <button type="button" id="red-preview-btn">Generate plan</button>
+        </section>
+        <div class="red-status" id="red-status"></div>
+        <div class="red-progress" id="red-progress" hidden>
+          <div class="red-progress-track"><span class="red-progress-fill" id="red-progress-fill"></span></div>
+          <div class="red-progress-text" id="red-progress-text"></div>
+        </div>
+        <section id="red-summary" hidden>
+          <div class="red-kpis" id="red-kpis"></div>
+          <div class="red-grid">
+            <div class="red-panel">
+              <h3>Skipped nets <span id="red-skip-count"></span></h3>
+              <div id="red-skipped"></div>
+            </div>
+            <div class="red-panel">
+              <h3>Reduced nets <span id="red-net-count"></span></h3>
+              <div id="red-nets"></div>
+            </div>
+          </div>
+          <div class="red-generate">
+            <div class="red-target">
+              <label>Library
+                <input id="red-lib" placeholder="MyLib_stdLib_tsmcN12">
+              </label>
+              <label>Cell
+                <input id="red-cell" placeholder="tutorial_design_inv_small">
+              </label>
+              <label>cds.lib path
+                <input id="red-cdslib" placeholder="/work/xxx/cds.lib">
+              </label>
+            </div>
+            <div class="red-actions">
+              <label class="red-all" id="red-all-label" hidden>
+                <input type="checkbox" id="red-all">
+                All corners of this cell <span id="red-all-count"></span>
+              </label>
+              <button type="button" id="red-generate-btn" disabled>Generate schematic with RC</button>
+              <span class="hint">Creates an OA DSPF view with dspf2oa. An existing view name opens a confirmation dialog before it is overwritten.</span>
+            </div>
+          </div>
+          <div class="red-result" id="red-result" hidden></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="docs-modal" id="docs-modal" hidden>
+    <div class="docs-backdrop" data-doc-close></div>
+    <div class="docs-dialog" role="dialog" aria-modal="true" aria-labelledby="docs-heading">
+      <aside class="docs-side">
+        <div class="docs-side-head">
+          <span class="docs-side-title" id="docs-heading">PEX88 Docs</span>
+          <span class="docs-generated" id="docs-generated"></span>
+        </div>
+        <nav class="docs-nav" id="docs-nav"></nav>
+        <a class="docs-full" id="docs-full" href="/docs" target="_blank" rel="noopener">Open full docs ↗</a>
+      </aside>
+      <section class="docs-main">
+        <header class="docs-main-head">
+          <h2 id="docs-page-title">Documentation</h2>
+          <button type="button" class="docs-lang" id="docs-lang" title="切换文档语言">切换为中文</button>
+          <button type="button" class="docs-close" data-doc-close aria-label="Close documentation">×</button>
+        </header>
+        <article class="docs-body" id="docs-body"></article>
+      </section>
+    </div>
+  </div>
+
+  <script src="/window-state.js"></script>
+  <script src="/fmt.js"></script>
+  <script src="/viewmeta.js"></script>
+  <script src="/app-core.js"></script>
+  <script src="/app-jobs.js"></script>
+  <script src="/app.js"></script>
+  <script src="/parasitics.js"></script>
+  <script src="/reduction.js"></script>
+</body>
+</html>

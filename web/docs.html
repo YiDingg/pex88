@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PEX88 Documentation</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="docs-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">PEX88</span>
+      <span class="sub">Documentation</span>
+    </div>
+    <div class="topbar-right">
+      <a class="docs-btn" href="/">Back to tool</a>
+    </div>
+  </header>
+
+  <main class="docs-standalone">
+    <aside class="docs-side">
+      <div class="docs-side-head">
+        <span class="docs-side-title">PEX88 Docs</span>
+        <span class="docs-generated" id="docs-generated"></span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <section class="docs-main">
+      <header class="docs-main-head">
+        <h2 id="docs-page-title">Documentation</h2>
+        <button type="button" class="docs-lang" id="docs-lang" title="切换文档语言">切换为中文</button>
+      </header>
+      <article class="docs-body" id="docs-body"></article>
+    </section>
+  </main>
+
+  <script>
+    const LANG_KEY = "pex88.docs.lang";
+    const LANG_LABEL = { en: "切换为中文", zh: "Change to English" };
+    const state = { docs: [], current: "", lang: "" };
+
+    async function api(path) {
+      const res = await fetch(path, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    function defaultLang() {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q === "en" || q === "zh") return q;
+      let saved = "";
+      try { saved = localStorage.getItem(LANG_KEY) || ""; } catch (e) { saved = ""; }
+      if (saved === "en" || saved === "zh") return saved;
+      return (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+    }
+
+    function lang() {
+      if (!state.lang) state.lang = defaultLang();
+      return state.lang;
+    }
+
+    function title(doc) {
+      const titles = doc.titles || { en: doc.title || "" };
+      return titles[lang()] || titles.en || doc.title || doc.id;
+    }
+
+    function body(doc) {
+      const bodies = doc.html;
+      if (typeof bodies === "string") return bodies;
+      if (!bodies || typeof bodies !== "object") return "";
+      return bodies[lang()] || bodies.en || "";
+    }
+
+    function updateLangButton() {
+      const btn = document.getElementById("docs-lang");
+      if (!btn) return;
+      btn.textContent = LANG_LABEL[lang()] || "中文";
+      btn.title = lang() === "zh" ? "Switch documentation to English" : "切换文档为中文";
+      btn.setAttribute("aria-label", btn.title);
+      document.documentElement.lang = lang() === "zh" ? "zh-CN" : "en";
+    }
+
+    function setLang(next) {
+      if (next !== "en" && next !== "zh") return;
+      state.lang = next;
+      try { localStorage.setItem(LANG_KEY, next); } catch (e) { /* private mode */ }
+      renderNav();
+      if (state.current) load(state.current);
+    }
+
+    function docIdFromUrl() {
+      const q = new URLSearchParams(location.search).get("doc");
+      if (q) return q;
+      const m = location.pathname.match(/^\/docs\/([^/]+)$/);
+      return m ? decodeURIComponent(m[1]) : "readme";
+    }
+
+    function renderNav() {
+      const nav = document.getElementById("docs-nav");
+      nav.innerHTML = "";
+      state.docs.forEach((doc) => {
+        const a = document.createElement("a");
+        a.href = "/docs/" + encodeURIComponent(doc.id);
+        a.textContent = title(doc);
+        a.className = doc.id === state.current ? "active" : "";
+        a.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          go(doc.id);
+        });
+        nav.appendChild(a);
+      });
+      updateLangButton();
+    }
+
+    async function load(id) {
+      const doc = await api("/api/docs/" + encodeURIComponent(id));
+      state.current = doc.id;
+      document.getElementById("docs-page-title").textContent = title(doc);
+      document.getElementById("docs-body").innerHTML = body(doc);
+      document.title = title(doc) + " | PEX88";
+      renderNav();
+      window.scrollTo(0, 0);
+    }
+
+    async function go(id) {
+      history.pushState({ doc: id }, "", "/docs/" + encodeURIComponent(id));
+      await load(id);
+    }
+
+    async function boot() {
+      try {
+        const idx = await api("/api/docs");
+        state.docs = idx.docs || [];
+        document.getElementById("docs-generated").textContent =
+          idx.generated ? "built " + idx.generated : "";
+        await load(docIdFromUrl());
+      } catch (e) {
+        document.getElementById("docs-body").innerHTML =
+          '<p class="docs-error">Cannot load documentation: ' +
+          String(e.message || e) +
+          '. Open the URL from <code>pex88 url</code> first.</p>';
+      }
+      window.addEventListener("popstate", () => load(docIdFromUrl()));
+    }
+
+    document.getElementById("docs-lang").addEventListener("click", () => {
+      setLang(lang() === "zh" ? "en" : "zh");
+    });
+
+    boot();
+  </script>
+</body>
+</html>
