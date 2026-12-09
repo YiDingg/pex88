@@ -1,4 +1,4 @@
-# PEX88 - multi-process parasitic extraction workbench v0.8.5
+# PEX88 - multi-process parasitic extraction workbench
 
 PEX88 runs layout-versus-schematic and parasitic extraction for four processes
 behind one web UI, one CLI and one Virtuoso menu. The technology-specific parts
@@ -11,6 +11,18 @@ profiles, so adding a process does not touch the code.
 | T28 (`tsmcN28`) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW |
 | T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE |
 | GF22 (`cmos22fdsoi`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
+
+## How it works
+
+![Architecture](docs/assets/architecture.svg)
+
+Figure 1. Clients talk to a per-account service that keeps one job directory per
+run; the technology profile decides which extractor and which deck the job uses.
+
+![Job flow](docs/assets/flow.svg)
+
+Figure 2. What one job does, in order. The last two stages (RC reduction and the
+OA view) are optional and only run when you ask for them.
 
 ## Highlights
 
@@ -86,6 +98,12 @@ pex88 restart     # start in the background on your own port
 pex88 url         # print the URL including the access token
 pex88 status      # user, port, out_root, service pid, job counts
 ```
+
+![Web UI](docs/assets/ui.png)
+
+Figure 3. The task page: technology, cell, extraction options, and the job
+list with per-stage progress and elapsed time.
+
 
 - Each account gets its own port (`8800 + uid % 100`, probing upward when busy)
   and its own token; the service binds `127.0.0.1` only.
@@ -213,6 +231,12 @@ pex88 batch --technology t12 --lib mylib --cdslib /work/xxx/cds.lib \
 pex88 batch --technology t12 --lib mylib --cdslib /work/xxx/cds.lib \
   --cells INV,NAND2 --corners typical --dry-run
 ```
+
+![CLI](docs/assets/cli.png)
+
+Figure 4. A complete run from the command line. Behaviour is identical to
+the web form; both submit to the same queue.
+
 
 `pex88 batch` expands the matrix, runs the preflight once per cell, and hands
 every job to the running service (start it with `pex88 restart` first). The
@@ -425,40 +449,13 @@ is added automatically.
 | LVS reports layout port `2VDD` vs source port `0` | The pin name starts with a digit; rename it to a letter-first name in schematic and layout, then re-export. |
 | CDL has only `.subckt` and `.ends` | Use `auCdl` netlisting; v1.6 sets `simSimulator = "auCdl"` and `simViewList = ("auCdl" "schematic")`. |
 
-## 11. Version history
-
-- **v2.7.2** (2026-12-03): `pex88 run` without `--wait` submits to the user's service instead of dying with the CLI process; `tools/preflight.sh` and `tools/selftest.py` add offline regression checks.
-- **v2.7.1** (2026-12-02): View details puts Configure setup before Extract; corner names in the dropdown carry a short explanation; KB v3.0.0 adds input-file and Calibre non-zero-exit causes.
-- **v2.7.0** (2026-12-02): shared problem library: every failure is matched against `kb/causes.json`, a lightweight summary goes to `pex88_kb/inbox/`, `pex88 help` / `pex88 triage` inspect causes and clusters, and Find help shows the cause id and KB version; web log rotates at 20 MB.
-- **v2.6.0** (2026-12-02): shared read-only install under `/opt/pex88` with `current`; per-user `~/.pex88/config.json`, token (0600), port (8800 + uid % 100) and output root; `setup` / `restart` / `url` / `status` commands; the UI shows user, port and "restart to update"; the menu and launcher read per-user values instead of fixed paths.
-- **v2.5.2** (2026-12-02): the job card's elapsed time ticks every second.
-- **v2.5.1** (2026-12-02): a job card shows elapsed time, refreshed with the job list.
-- **v2.5.0** (2026-12-02): the unused space below the job list is filled instead of changing the Jobs card height.
-- **v2.4.0** (2026-12-02): version scheme moved to three parts (`vX.Y.Z`) for software, matching skills; no functional change.
-- **v2.4** (2026-12-02): the CIW banner carries the release date, `PEX88 v2.4 2026.12.02 | ...`.
-- **v2.3** (2026-12-02): a Done card shows `DSPF view = <name>` after Create spf view; dragging to select text in the Jobs list no longer switches the selected job.
-- **v2.2** (2026-12-02): View details lists Extract before Configure setup; Create spf view checks for an existing view and asks before overwriting; CIW reprints the full banner on every page open.
-- **v2.1** (2026-12-02): job buttons are Log / Copy path / Open folder / View details / Create spf view; **Open help** collapses in place with a triangle; **Create spf view** writes the `.spf` as a DSPF text view (default `pex88_spf`) into the cell's library.
-- **v2.0** (2026-12-02): every job gets a unique task_dir (`<time>-<serial>_<cell>`); extraction is a separate **Extract GDS / CDL** button; **View details** shows per-step status and **Find help** for failed steps; POWER_NETS blank shows auto-detect warning.
-- **v1.9** (2026-12-02): New job / Jobs columns are 6:6; auto-refresh pauses while text is selected in the job list or log.
-- **v1.8** (2026-12-02): path fields reserve four extra characters; total display is four characters shorter than v1.6 and the middle omission is four characters longer.
-- **v1.7** (2026-12-02): path fields reserve two extra characters of right margin, so `.gds` and `.cdl` are never clipped.
-- **v1.6** (2026-12-02): CIW load banner with version/time/paths; width-aware middle-ellipsis path fields with hover and Copy; `auCdl` CDL netlisting so schematic devices reach LVS; font reverted to 14 px.
-- **v1.5** (2026-12-02): CIW status blocks show decoded fields; web default font is 16 px.
-- **v1.4** (2026-12-02): Firefox falls back to a writable XDG config directory when `~/.config` is root-owned; all component text is English.
-- **v1.3** (2026-12-02): All component text is English; the CLI wrapper and launcher strip Cadence Python paths from `LD_LIBRARY_PATH`; menu launcher fixes.
-- **v1.2** (2026-12-01): Removed `hiFormDone` from the form callback (fixed
-  recursive hang); dropped Cadence's Python lib from `LD_LIBRARY_PATH` so the
-  launcher uses the system interpreter; all component text is English.
-- **v1.1** (2026-12-01): Use `/usr/bin/python3`; write the URL to
-  `/tmp/pex88_url.txt`; pre-check for a schematic view.
-- **v1.0** (2026-12-01): Initial web UI, CLI, and Virtuoso menu.
-
 ## Documentation
 
 `docs/` holds the manual (English in `docs/`, Chinese in `docs/zh/`); the same
 text is served inside the web UI. Start with `docs/quickstart.md`, then
 `docs/cli.md` and `docs/technologies.md`.
+
+`CHANGELOG.md` is the authoritative release history; git tags mark each release.
 
 ## License
 

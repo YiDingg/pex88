@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5a6b7b"/>
+    </marker>
+    <style>
+      .box   { fill:#ffffff; stroke:#8a97a5; stroke-width:1.2; rx:6; }
+      .group { fill:#f7f9fb; stroke:#c3ccd6; stroke-width:1; rx:8; }
+      .accent{ fill:#eef3f9; stroke:#2b579a; stroke-width:1.4; rx:6; }
+      .title { font-size:13px; font-weight:600; fill:#1f2d3d; }
+      .small { font-size:11px; fill:#4a5a6a; }
+      .tiny  { font-size:10px; fill:#6b7a88; }
+      .edge  { stroke:#5a6b7b; stroke-width:1.2; fill:none; marker-end:url(#arrow); }
+      .glabel{ font-size:10px; fill:#6b7a88; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="560" fill="#ffffff"/>
+
+  <!-- clients -->
+  <text class="tiny" x="24" y="28">CLIENTS</text>
+  <rect class="box" x="24"  y="40" width="200" height="56"/>
+  <text class="title" x="40" y="64">Web UI</text>
+  <text class="small" x="40" y="82">browser, token-guarded HTTP API</text>
+
+  <rect class="box" x="240" y="40" width="200" height="56"/>
+  <text class="title" x="256" y="64">CLI</text>
+  <text class="small" x="256" y="82">pex88 run / batch / reduce</text>
+
+  <rect class="box" x="456" y="40" width="200" height="56"/>
+  <text class="title" x="472" y="64">Virtuoso menu</text>
+  <text class="small" x="472" y="82">skill/pex88_menu.il</text>
+
+  <!-- service -->
+  <rect class="group" x="24" y="132" width="632" height="132"/>
+  <text class="tiny" x="40" y="152">PEX88 SERVICE (one per account)</text>
+
+  <rect class="accent" x="40" y="164" width="180" height="80"/>
+  <text class="title" x="56" y="188">Job queue</text>
+  <text class="small" x="56" y="207">one task directory</text>
+  <text class="small" x="56" y="223">per job, stages</text>
+  <text class="small" x="56" y="239">persisted as job.json</text>
+
+  <rect class="box" x="240" y="164" width="180" height="80"/>
+  <text class="title" x="256" y="188">Stage runner</text>
+  <text class="small" x="256" y="207">prepare, lvs, pex,</text>
+  <text class="small" x="256" y="223">query, template</text>
+  <text class="small" x="256" y="239">parallel per stage</text>
+
+  <rect class="box" x="440" y="164" width="200" height="80"/>
+  <text class="title" x="456" y="188">Technology profile</text>
+  <text class="small" x="456" y="207">backend_flavor, deck_family,</text>
+  <text class="small" x="456" y="223">corners, deck templates</text>
+  <text class="small" x="456" y="239">config/technologies/*.yaml</text>
+
+  <!-- config -->
+  <rect class="group" x="688" y="132" width="248" height="132"/>
+  <text class="tiny" x="704" y="152">CONFIGURATION</text>
+  <text class="small" x="704" y="176">~/.pex88/config.json  (per user)</text>
+  <text class="small" x="704" y="198">config/hosts/*.yaml   (per host)</text>
+  <text class="small" x="704" y="220">config/access.yaml    (who may run what)</text>
+  <text class="small" x="704" y="242">site/*.yaml            (site overrides)</text>
+
+  <!-- backends -->
+
+  <rect class="group" x="24" y="316" width="632" height="120"/>
+  <text class="tiny" x="40" y="336">EXTRACTION BACKENDS</text>
+
+  <rect class="box" x="40" y="348" width="190" height="70"/>
+  <text class="title" x="56" y="372">Calibre xRC</text>
+  <text class="small" x="56" y="391">T28  tsmcN28</text>
+  <text class="small" x="56" y="407">DSPF / SPECTRE / CALIBREVIEW</text>
+
+  <rect class="box" x="246" y="348" width="190" height="70"/>
+  <text class="title" x="262" y="372">Calibre xACT</text>
+  <text class="small" x="262" y="391">T12 tsmcN12, GF22 cmos22fdsoi</text>
+  <text class="small" x="262" y="407">DSPF / SPECTRE</text>
+
+  <rect class="box" x="452" y="348" width="190" height="70"/>
+  <text class="title" x="468" y="372">StarRC</text>
+  <text class="small" x="468" y="391">GF45 45SPCLO (silicon photonics)</text>
+  <text class="small" x="468" y="407">SPF + post-layout template</text>
+
+  <!-- outputs -->
+  <rect class="group" x="688" y="316" width="248" height="120"/>
+  <text class="tiny" x="704" y="336">OUTPUT</text>
+  <text class="small" x="704" y="360">out/*.dspf | *.spf    netlist</text>
+  <text class="small" x="704" y="382">out/postsim.scs      Spectre template</text>
+  <text class="small" x="704" y="404">logs/run.log         stage log</text>
+  <text class="small" x="704" y="426">reduction/*.dspf     reduced RC</text>
+
+  <!-- OA views -->
+  <rect class="box" x="24" y="468" width="912" height="64"/>
+  <text class="title" x="40" y="492">Virtuoso library</text>
+  <text class="small" x="40" y="512">post-layout views written back as OA cells: pex88_dspf_&lt;corner&gt;_p&lt;temp&gt;C, pex88_schrc_&lt;alg&gt;_&lt;gnd&gt;_k&lt;KCC&gt;_...</text>
+
+  <!-- edges -->
+  <path class="edge" d="M124 96 L124 164"/>
+  <path class="edge" d="M340 96 L340 164"/>
+  <path class="edge" d="M556 96 L556 164"/>
+  <path class="edge" d="M220 204 L240 204"/>
+  <path class="edge" d="M420 204 L440 204"/>
+  <path class="edge" d="M688 200 L688 200"/>
+  <path class="edge" d="M340 268 L340 348"/>
+  <path class="edge" d="M540 418 L688 418"/>
+  <path class="edge" d="M812 436 L812 468"/>
+  <path class="edge" d="M640 436 L640 484 L480 484"/>
+
+  <text class="glabel" x="132" y="132">HTTP / CLI</text>
+  <text class="glabel" x="226" y="198">dispatch</text>
+  <text class="glabel" x="348" y="312">profile drives the command line</text>
+  <text class="glabel" x="560" y="412">writes</text>
+</svg>

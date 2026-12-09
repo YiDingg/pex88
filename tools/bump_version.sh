@@ -11,10 +11,10 @@
 #   pex88/__init__.py    __version__
 #   pex88/web.py         server_version = "PEX88/<ver>"
 #   skill/pex88_menu.il  pex88Version and pex88Release
-#   README.md            first-line title
 #
 # Exit 1 if any file does not contain the expected pattern, so a silent miss
-# like the one that skipped README.md in v2.3 cannot happen again.
+# Version lives in VERSION, __init__.py, web.py and the Virtuoso menu; the
+# README no longer carries it (git tags are the release record).
 # ===========================================================================
 set -euo pipefail
 
@@ -54,7 +54,6 @@ jobs = [
     ("pex88/web.py", r'server_version = "PEX88/[^"]*" % __version__', 'server_version = "PEX88/%s" % __version__'),
     ("skill/pex88_menu.il", r'\(setq pex88Version "[^"]*"\)', '(setq pex88Version "%s")' % ver),
     ("skill/pex88_menu.il", r'\(setq pex88Release "[^"]*"\)', '(setq pex88Release "%s")' % rel),
-    ("README.md", r'workbench v[0-9][0-9.]*', 'workbench v%s' % ver),
 ]
 failed = []
 for rel_path, pattern, repl in jobs:
@@ -74,7 +73,6 @@ checks = {
     "pex88/__init__.py": '__version__ = "%s"' % ver,
     "pex88/web.py": 'server_version = "PEX88/%s" % __version__',
     "skill/pex88_menu.il": '(setq pex88Version "%s")' % ver,
-    "README.md": "workbench v%s" % ver,
 }
 for rel_path, needle in checks.items():
     if needle not in (root / rel_path).read_text(encoding="utf-8"):
