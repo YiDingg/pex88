@@ -185,8 +185,8 @@ plan** reduces every net and shows what changed before anything is written.
 
 ![RC plan](docs/assets/rc_plan.png)
 
-Figure 6. A finished plan on an 8-bit counter: 295 nets, 30 813 nodes down to
-4 316, 46 389 capacitors down to 4 743, and a per-net table with RC before and
+Figure 6. A finished plan on an 8-bit R2R DAC: 51 nets, 24 863 nodes down to
+1 810, 32 328 capacitors down to 1 705, and a per-net table with RC before and
 after. The plan is cached with the job, so reopening the page is instant.
 
 ### Create post-sim view
