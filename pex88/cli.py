@@ -995,10 +995,16 @@ def cmd_compare(args, cfg):
                 print("  %-16s -> %s" % (old, new))
     else:
         print("result     : DIFFERENT")
-        if report["examples_a"]:
-            print("  only in a: %s" % ", ".join(report["examples_a"]))
-        if report["examples_b"]:
-            print("  only in b: %s" % ", ".join(report["examples_b"]))
+        only_a = report.get("only_a") or report["examples_a"]
+        only_b = report.get("only_b") or report["examples_b"]
+        for label, names in (("a", only_a), ("b", only_b)):
+            if not names:
+                continue
+            shown = names[:50]
+            more = len(names) - len(shown)
+            tail = " (+%d more, use --json)" % more if more > 0 else ""
+            print("  only in %s (%d): %s%s"
+                  % (label, len(names), ", ".join(shown), tail))
     return 0 if report["ok"] else 1
 
 

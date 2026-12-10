@@ -31,6 +31,8 @@ REMOTE=${1:-eda-root}
 DEST=${2:-/opt/pex88}
 STAMP=$(date +%Y%m%d-%H%M)
 TAR="/tmp/${NAME}-${STAMP}.tgz"
+# Never leave the release tarball behind, locally or on the host.
+trap 'rm -f "$TAR"' EXIT
 
 echo "source : $SRC"
 echo "version: $VER"
@@ -114,6 +116,7 @@ for cfg in /home/*/.pex88/config.json; do
     found=1
 done
 [ "$found" = 1 ] || echo "  no per-user config found"
+rm -f "$TAR"
 EOF
 
 echo

@@ -109,6 +109,18 @@ class Compare(unittest.TestCase):
         self.assertEqual(report["nets_unmatched_b"], 1)
 
 
+    def test_diff_lists_name_the_unmatched_nets(self):
+        extra = NETLIST_B.replace("*|NET OUT 0.2f",
+                                  "*|NET SPARE 0.0f" + chr(10) + "*|NET OUT 0.2f")
+        report = netcompare.compare(write(NETLIST_A), write(extra))
+        self.assertEqual(report["only_a"], [])
+        self.assertEqual(report["only_b"], ["SPARE"])
+
+    def test_identical_netlists_have_empty_diff_lists(self):
+        report = netcompare.compare(write(NETLIST_A), write(NETLIST_A))
+        self.assertEqual(report["only_a"], [])
+        self.assertEqual(report["only_b"], [])
+
 class Mapping(unittest.TestCase):
     def test_rename_map_is_suggested(self):
         report, rename = netcompare.mapping(write(NETLIST_A), write(NETLIST_B))

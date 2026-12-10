@@ -224,6 +224,12 @@ def compare(path_a, path_b, rounds=5, digits=4):
     cga = _value_histogram([v for _x, y, v in a.caps if y is None], digits)
     cgb = _value_histogram([v for _x, y, v in b.caps if y is None], digits)
 
+    def names(counter, owners):
+        out = []
+        for key, count in counter.items():
+            out.extend(owners[key][:count])
+        return sorted(out)
+
     report = {
         "ok": not missing and not extra and ra == rb and cga == cgb,
         "a": a.summary(),
@@ -236,6 +242,8 @@ def compare(path_a, path_b, rounds=5, digits=4):
         "ground_caps_match": cga == cgb,
         "examples_a": [owners_a[key][0] for key in list(missing)[:5]],
         "examples_b": [owners_b[key][0] for key in list(extra)[:5]],
+        "only_a": names(missing, owners_a),
+        "only_b": names(extra, owners_b),
     }
     return report
 
