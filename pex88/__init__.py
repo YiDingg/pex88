@@ -1,3 +1,3 @@
-"""PEX88: GF45 (45spclo) StarRC parasitic extraction tool."""
+"""PEX88: LVS and parasitic extraction for GF45, T28, T12 and GF22."""
 
-__version__ = "0.8.5"
+__version__ = "0.8.6"

@@ -37,10 +37,10 @@ class ReductionDialogUi(unittest.TestCase):
         labels = ["Processed Nets", "Skipped nets", "Nodes (source → reduced)",
                   "C elements (source → reduced)", "R elements (source → reduced)",
                   "Algorithm / ground", "C+CC (source → reduced)",
-                  "Max RC (source → reduced)", "R branches", "CC pairs",
-                  "Max R error"]
+                  "R branches", "CC pairs", "Max R error"]
         positions = [js.index('kpi("%s"' % label) for label in labels]
         self.assertEqual(positions, sorted(positions))
+        self.assertNotIn('kpi("Max RC (source → reduced)"', js)
         self.assertNotIn('kpi("Nets reduced"', js)
         self.assertNotIn('kpi("Source C"', js)
         self.assertNotIn('kpi("Source C_total"', js)

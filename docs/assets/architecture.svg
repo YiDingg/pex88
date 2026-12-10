@@ -93,12 +93,12 @@
   <!-- OA views -->
   <rect class="box" x="24" y="468" width="912" height="64"/>
   <text class="title" x="40" y="492">Virtuoso library</text>
-  <text class="small" x="40" y="512">post-layout views written back as OA cells: pex88_dspf_&lt;corner&gt;_p&lt;temp&gt;C, pex88_schrc_&lt;alg&gt;_&lt;gnd&gt;_k&lt;KCC&gt;_...</text>
+  <text class="small" x="40" y="512">post-layout views written back as OA cells: pex88_dspf_&lt;corner&gt;_&lt;temp&gt;C, pex88_schrc_&lt;alg&gt;_&lt;gnd&gt;_k&lt;KCC&gt;_...</text>
 
   <!-- edges -->
-  <path class="edge" d="M124 96 L124 164"/>
-  <path class="edge" d="M340 96 L340 164"/>
-  <path class="edge" d="M556 96 L556 164"/>
+  <path class="edge" d="M124 96 L124 132"/>
+  <path class="edge" d="M340 96 L340 132"/>
+  <path class="edge" d="M556 96 L556 132"/>
   <path class="edge" d="M220 204 L240 204"/>
   <path class="edge" d="M420 204 L440 204"/>
   <path class="edge" d="M688 204 L640 204"/>

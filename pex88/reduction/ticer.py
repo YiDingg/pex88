@@ -145,6 +145,48 @@ def _node_score(node, adjacency, edges, caps):
     return len(adjacency[node]), tau, node
 
 
+
+def _path_bound(r_edges, terminals):
+    """Two-sweep Dijkstra over the reduced resistor graph, in ohms.
+
+    ``max(r_edges)`` reports the largest single element, which after a
+    star-mesh elimination is often a weak fill link rather than a path.  The
+    plan table and the RC summary need the worst path between terminals, so
+    measure it on the reduced graph itself.
+    """
+    import heapq
+
+    adjacency = {}
+    for a, b, r in r_edges:
+        if r <= 0:
+            continue
+        adjacency.setdefault(a, []).append((b, r))
+        adjacency.setdefault(b, []).append((a, r))
+    seeds = [t for t in terminals if t in adjacency]
+    if not adjacency or not seeds:
+        return max((r for _, _, r in r_edges), default=0.0)
+
+    def distances(src):
+        dist = {src: 0.0}
+        queue = [(0.0, src)]
+        while queue:
+            du, u = heapq.heappop(queue)
+            if du > dist.get(u, float("inf")):
+                continue
+            for v, w in adjacency.get(u, ()):
+                nd = du + w
+                if nd < dist.get(v, float("inf")):
+                    dist[v] = nd
+                    heapq.heappush(queue, (nd, v))
+        return dist
+
+    first = distances(seeds[0])
+    far = max(seeds, key=lambda t: first.get(t, float("inf")))
+    second = distances(far)
+    reachable = [second[t] for t in seeds
+                 if second.get(t, float("inf")) < float("inf")]
+    return max(reachable) if reachable else 0.0
+
 def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
     """Eliminate internal nodes low-degree first, using a lazy heap.
 
@@ -180,6 +222,14 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
     alive = len(adjacency)
     removed = 0
     next_tick = 250
+
+    # Fill budget.  Exact star-mesh densifies without bound when a net has more
+    # terminals than max_nodes: ``alive`` can never fall below the terminal
+    # count, so the loop would otherwise eliminate every internal node and turn
+    # a ground net into a near-dense mesh (summer VSS: 3 065 -> 74 544 edges).
+    # Stop once the fill doubles the edge count and keep what is left.
+    fill_budget = max(2 * len(edges), len(edges) + 1000)
+    filled_out = False
 
     version = {}
     heap = [_node_score(node, adjacency, edges, caps) + (0,)
@@ -229,6 +279,16 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
                 next_tick += 250
             continue
 
+        # Refuse an elimination that would blow the fill budget.
+        add = 0
+        for i in range(len(neigh)):
+            for j in range(i + 1, len(neigh)):
+                if _edge_key(neigh[i], neigh[j]) not in edges:
+                    add += 1
+        if add and len(edges) + add > fill_budget:
+            filled_out = True
+            break
+
         # Star-mesh: every neighbour pair receives g_i*g_j/G.
         for i in range(len(neigh)):
             for j in range(i + 1, len(neigh)):
@@ -277,7 +337,7 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
 
     # Report a conservative R error: TICER preserves the terminal DC matrix,
     # but we do not build the full dense reference for very large nets.
-    r_path = max((r for _, _, r in r_edges), default=0.0)
+    r_path = _path_bound(r_edges, terminals)
     star = terminals[0]
     return NetReduction(
         name=graph.name, star=star, terminals=terminals,
@@ -286,7 +346,8 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
         external_caps=list(graph.external_caps), pins=list(graph.pins),
         warnings=list(graph.warnings) + [
             "TICER fallback: %d nodes, %d R edges" % (len(nodes), len(r_edges))
-        ] + (["series pre-merge: %d nodes folded" % series_merged]
+        ] + (["TICER stopped at the fill budget: %d R edges" % len(r_edges)]
+             if filled_out else []) + (["series pre-merge: %d nodes folded" % series_merged]
              if series_merged else []) + (["TICER sparsified: %d -> %d edges" % sparsified]
              if sparsified else []),
         r_error=0.0, r_error_kind="claimed", reduced_nodes=len(nodes),

@@ -74,7 +74,7 @@ hand from `skill/pex88_menu.il`.
 The host runs one shared, read-only copy for every account:
 
 ```text
-/opt/pex88/v0.8.5/     code, root:root
+/opt/pex88/v0.8.6/     code, root:root
 /opt/pex88/current     symlink to the active version
 /opt/pex88/pex88_kb/   shared problem library (v3.1.0)
 ```
@@ -185,9 +185,9 @@ plan** reduces every net and shows what changed before anything is written.
 
 ![RC plan](docs/assets/rc_plan.png)
 
-Figure 6. A finished plan: 7 nets, 64 nodes down to 18, 133 capacitors down to 27,
-and a per-net table with RC before and after. The plan is cached with the job, so
-reopening the page is instant.
+Figure 6. A finished plan on an 8-bit counter: 295 nets, 30 813 nodes down to
+4 316, 46 389 capacitors down to 4 743, and a per-net table with RC before and
+after. The plan is cached with the job, so reopening the page is instant.
 
 ### Create post-sim view
 
@@ -195,8 +195,11 @@ A finished job gets **Create post-sim view**. Enter the target library and its
 `cds.lib`; the view name defaults to
 
 ```text
-pex88_<viewType>[_<level>][_<corner>]_p<temp>C
+pex88_<viewType>[_<level>][_<corner>][_<temp>C]
 ```
+
+`<temp>` is `p27` for +27 °C and `n27` for -27 °C; the sign letter is part of
+the temperature, not a separate field.
 
 - GF45 (StarRC) has no level: `pex88_dspf_typical_p27C`.
 - T28 / T12 / GF22 keep the level before the corner:
@@ -300,7 +303,7 @@ Loading the menu prints a one-time banner in the CIW:
 
 ```text
 ============================================================
-PEX88 v0.8.5 2026.12.10 | PEX88 multi-process extraction
+PEX88 v0.8.6 2026.12.10 | PEX88 multi-process extraction
 Loaded: Dec  2 03:12:40 2026
 Menu: CIW + layout | CLI: pex88 | Web: per-user port (run: pex88 url)
 Tool root: /opt/pex88/current

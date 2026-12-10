@@ -183,9 +183,6 @@
       kpi("C+CC (source → reduced)",
           fmtC(t.source_c) + " → " + fmtC(t.reduced_c),
           "delta " + deltaPct(t.source_c, t.reduced_c), "") +
-      kpi("Max RC (source → reduced)",
-          fmtDelay(t.source_rc_max) + " → " + fmtDelay(t.reduced_rc_max),
-          "delta " + deltaPct(t.source_rc_max, t.reduced_rc_max), "") +
       kpi("R branches", String(t.r_branches), "pin / internal R", "") +
       kpi("CC pairs", String(t.cc_pairs), fmtC(t.cc_total) + " total", "") +
       kpi("Max R error",
