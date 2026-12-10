@@ -414,7 +414,8 @@ def cmd_list(args, cfg):
 def algo_kwargs(args):
     """Algorithm options shared by reduce / rc-view / schematic commands."""
     return {"algorithm": getattr(args, "algorithm", "auto"),
-            "ground_mode": getattr(args, "ground_mode", "rc")}
+            "ground_mode": getattr(args, "ground_mode", "rc"),
+            "precision": getattr(args, "precision", "moderate")}
 
 
 def cmd_schematic(args, cfg):
@@ -1199,11 +1200,14 @@ def build_parser():
     rd.add_argument("job_id")
     rd.add_argument("--kcc", type=int, default=3, help="Coupling pairs per victim (default 3)")
     rd.add_argument("--max-nodes", type=int, default=600, help="Exact-reduction node limit (default 600)")
-    rd.add_argument("--max-r-error", type=float, default=0.25, help="Skip a net whose star R error exceeds this fraction (default 0.25)")
+    rd.add_argument("--max-r-error", type=float, default=None, help="Override the preset star R-error gate (default: preset value)")
     rd.add_argument("--processes", type=int, default=0,
                       help="Plan worker processes (0 = auto, default 0)")
     rd.add_argument("--algorithm", default="auto", choices=reduction_core.ALGORITHMS,
                     help="RC synthesis algorithm (default auto)")
+    rd.add_argument("--precision", default="moderate",
+                    choices=("conservative", "moderate", "liberal"),
+                    help="Error/size preset (default moderate; conservative is most accurate)")
     rd.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES,
                     help="Ground net handling: rc / rc_sparse / ideal (default rc)")
     rd.add_argument("--nets", help="Comma-separated net names; default all")
@@ -1220,10 +1224,11 @@ def build_parser():
     rv.add_argument("--cdslib", help="cds.lib (default job spec)")
     rv.add_argument("--kcc", type=int, default=3)
     rv.add_argument("--max-nodes", type=int, default=600)
-    rv.add_argument("--max-r-error", type=float, default=0.25)
+    rv.add_argument("--max-r-error", type=float, default=None)
     rv.add_argument("--processes", type=int, default=0,
                       help="Plan worker processes (0 = auto, default 0)")
     rv.add_argument("--algorithm", default="auto", choices=reduction_core.ALGORITHMS)
+    rv.add_argument("--precision", default="moderate", choices=("conservative", "moderate", "liberal"))
     rv.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES)
     rv.add_argument("--nets", help="Comma-separated net names; default all")
     rv.add_argument("--out-dir", help="Artifact directory (default <task_dir>/reduction)")
@@ -1239,10 +1244,11 @@ def build_parser():
     rb.add_argument("--cdslib", required=True, help="cds.lib path")
     rb.add_argument("--kcc", type=int, default=3)
     rb.add_argument("--max-nodes", type=int, default=600)
-    rb.add_argument("--max-r-error", type=float, default=0.25)
+    rb.add_argument("--max-r-error", type=float, default=None)
     rb.add_argument("--processes", type=int, default=0,
                       help="Plan worker processes (0 = auto, default 0)")
     rb.add_argument("--algorithm", default="auto", choices=reduction_core.ALGORITHMS)
+    rb.add_argument("--precision", default="moderate", choices=("conservative", "moderate", "liberal"))
     rb.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES)
     rb.add_argument("--overwrite", action="store_true", help="Replace existing RC views")
     rb.add_argument("--json", action="store_true")
@@ -1257,10 +1263,11 @@ def build_parser():
     sc.add_argument("--cdslib", help="cds.lib (default job spec)")
     sc.add_argument("--kcc", type=int, default=3)
     sc.add_argument("--max-nodes", type=int, default=600)
-    sc.add_argument("--max-r-error", type=float, default=0.25)
+    sc.add_argument("--max-r-error", type=float, default=None)
     sc.add_argument("--processes", type=int, default=0,
                       help="Plan worker processes (0 = auto, default 0)")
     sc.add_argument("--algorithm", default="auto", choices=reduction_core.ALGORITHMS)
+    sc.add_argument("--precision", default="moderate", choices=("conservative", "moderate", "liberal"))
     sc.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES)
     sc.add_argument("--nets", help="Comma-separated net names; default all")
     sc.add_argument("--json", action="store_true")
@@ -1274,10 +1281,11 @@ def build_parser():
     sb.add_argument("--cdslib", required=True, help="cds.lib path")
     sb.add_argument("--kcc", type=int, default=3)
     sb.add_argument("--max-nodes", type=int, default=600)
-    sb.add_argument("--max-r-error", type=float, default=0.25)
+    sb.add_argument("--max-r-error", type=float, default=None)
     sb.add_argument("--processes", type=int, default=0,
                       help="Plan worker processes (0 = auto, default 0)")
     sb.add_argument("--algorithm", default="auto", choices=reduction_core.ALGORITHMS)
+    sb.add_argument("--precision", default="moderate", choices=("conservative", "moderate", "liberal"))
     sb.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES)
     sb.add_argument("--json", action="store_true")
     sb.set_defaults(func=cmd_schematic_batch)

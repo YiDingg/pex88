@@ -94,6 +94,14 @@ class ReductionDialogUi(unittest.TestCase):
         self.assertIn("Always inspect the target before generating", js)
         self.assertNotIn("!state.overwrite", js)
 
+    def test_precision_preset_is_offered(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="red-precision"', html)
+        self.assertIn('value="conservative"', html)
+        self.assertIn('value="liberal"', html)
+        js = (WEB / "reduction.js").read_text(encoding="utf-8")
+        self.assertIn('precision: $("red-precision").value || "moderate"', js)
+
     def test_success_uses_ok_modal(self):
         js = (WEB / "reduction.js").read_text(encoding="utf-8")
         self.assertIn('showOkModal("Schematic with RC created"', js)

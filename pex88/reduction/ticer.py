@@ -47,6 +47,43 @@ def _edge_key(a, b):
     return (a, b) if a < b else (b, a)
 
 
+def _sparsify(edges, max_degree):
+    """Keep each node's strongest edges plus a spanning tree."""
+    if max_degree <= 0 or not edges:
+        return edges
+    adjacency = {}
+    for (a, b), value in edges.items():
+        adjacency.setdefault(a, []).append((b, value))
+        adjacency.setdefault(b, []).append((a, value))
+    keep = set()
+    for node, items in adjacency.items():
+        items.sort(key=lambda item: -item[1])
+        for other, _ in items[:max_degree]:
+            keep.add(tuple(sorted((node, other))))
+    # Sparsification can disconnect a terminal; add a maximum-spanning-tree
+    # backbone so every surviving node still has a DC path.
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return False
+        parent[ra] = rb
+        return True
+
+    for (a, b), _ in sorted(edges.items(), key=lambda item: -item[1]):
+        if union(a, b):
+            keep.add((a, b))
+    return {key: edges[key] for key in keep}
+
+
 def _merge_series(nodes, edges, caps, terminal_set):
     """Fold degree-2 non-terminal nodes into one edge per chain.
 
@@ -150,7 +187,7 @@ def _path_bound(r_edges, terminals):
                  if second.get(t, float("inf")) < float("inf")]
     return max(reachable) if reachable else 0.0
 
-def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None):
+def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
     """Eliminate internal nodes low-degree first, using a lazy heap.
 
     The old loop rescored every remaining internal node on every step
@@ -286,10 +323,15 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None):
         alive.add(a)
         alive.add(b)
     nodes = [n for n in nodes if n in alive]
-    # No degree-based sparsification: dropping mesh edges changes the
-    # terminal DC resistance (GF22 VSS: 0 -> 246 % error).  The fill budget
-    # above already bounds the edge count, and a TICER fill is exact.
     edges = {k: v for k, v in edges.items() if k[0] in alive and k[1] in alive}
+    # Degree pruning is an explicit size/accuracy trade (liberal preset):
+    # dropping mesh edges changes terminal DC resistance, so it stays off by
+    # default and is reported in the plan warnings when enabled.
+    sparsified = None
+    if max_degree:
+        before = len(edges)
+        edges = _sparsify(edges, max_degree)
+        sparsified = (before, len(edges))
 
     r_edges = [(a, b, 1.0 / g) for (a, b), g in sorted(edges.items()) if g > 0]
     c_nodes = {n: caps.get(n, 0.0) for n in nodes if caps.get(n, 0.0) > 0}
@@ -309,7 +351,8 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None):
             "TICER fallback: %d nodes, %d R edges" % (len(nodes), len(r_edges))
         ] + (["TICER stopped at the fill budget: %d R edges" % len(r_edges)]
              if filled_out else []) + (["series pre-merge: %d nodes folded" % series_merged]
-             if series_merged else []),
+             if series_merged else []) + (["TICER sparsified: %d -> %d edges" % sparsified]
+             if sparsified else []),
         r_error=0.0, r_error_kind="claimed", reduced_nodes=len(nodes),
         topology="ticer", r_edges=r_edges, c_nodes=c_nodes,
         preprocess={"input_nodes": input_nodes,

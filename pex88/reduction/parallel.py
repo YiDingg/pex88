@@ -68,7 +68,9 @@ def _reduce_name(name):
                         external_caps=graph.graph_couplings(_G["external"][name])),
             kcc=_G["kcc"], max_nodes=_G["max_nodes"],
             max_r_error=_G["max_r_error"], algorithm=_G["algorithm"],
-            ground_mode=_G["ground_mode"], is_ground=(name == _G["ground"]))
+            ground_mode=_G["ground_mode"], is_ground=(name == _G["ground"]),
+            negative_policy=_G.get("negative_policy", "skip"),
+            ticer_degree=_G.get("ticer_degree", 0))
     except core.UnsafeNet as exc:
         return name, None, str(exc)
     except core.TooLarge as exc:
@@ -98,7 +100,9 @@ def _run_child(request_path):
               kcc=request["kcc"], max_nodes=request["max_nodes"],
               max_r_error=request["max_r_error"],
               algorithm=request["algorithm"],
-              ground_mode=request["ground_mode"])
+              ground_mode=request["ground_mode"],
+              negative_policy=request.get("negative_policy", "skip"),
+              ticer_degree=request.get("ticer_degree", 0))
 
     reductions = {}
     skipped = []

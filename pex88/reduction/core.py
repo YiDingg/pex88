@@ -520,12 +520,13 @@ def _auto_algorithm(graph, max_nodes):
 
 
 def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
-                 tick=None, algorithm="auto", ground_mode="rc", is_ground=False):
+                 tick=None, algorithm="auto", ground_mode="rc", is_ground=False,
+                 negative_policy="skip", ticer_degree=0):
     """Reduce one net using the selected synthesis algorithm."""
     if is_ground:
         if ground_mode == "ideal":
             return _ideal_ground(graph)
-    if graph.negative_r:
+    if graph.negative_r and negative_policy == "skip":
         # graph.build drops r <= 0, so a net with negative resistors is no
         # longer the net that Calibre wrote.  Keep the source net unreduced.
         raise UnsafeNet(
@@ -535,22 +536,24 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
         if ground_mode == "rc_sparse":
             if len(graph.nodes) > max_nodes:
                 from . import ticer
-                return ticer.reduce_ticer(graph, tick=tick)
+                return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
             return _tree_reduction(graph, _terminal_model(graph))
         return _reduce_legacy(graph, kcc=kcc, max_nodes=max_nodes,
-                              max_r_error=max_r_error, tick=tick)
+                              max_r_error=max_r_error, tick=tick,
+                              ticer_degree=ticer_degree)
     auto = algorithm == "auto"
     if auto:
         algorithm = _auto_algorithm(graph, max_nodes)
     if algorithm == "star":
         return _reduce_legacy(graph, kcc=kcc, max_nodes=max_nodes,
-                              max_r_error=max_r_error, tick=tick)
+                              max_r_error=max_r_error, tick=tick,
+                              ticer_degree=ticer_degree)
     if algorithm == "ticer_sparse":
         from . import ticer
-        return ticer.reduce_ticer(graph, tick=tick)
+        return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
     if len(graph.nodes) > max_nodes:
         from . import ticer
-        return ticer.reduce_ticer(graph, tick=tick)
+        return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
     model = _terminal_model(graph)
     if not model["reps"]:
         return None
@@ -558,16 +561,17 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
         result = _tree_reduction(graph, model)
         if auto and result.r_error > 0.5:
             from . import ticer
-            return ticer.reduce_ticer(graph, tick=tick)
+            return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
         return result
     if algorithm == "kstar":
         return _kstar_reduction(graph, model)
     return _reduce_legacy(graph, kcc=kcc, max_nodes=max_nodes,
-                          max_r_error=max_r_error, tick=tick)
+                          max_r_error=max_r_error, tick=tick,
+                          ticer_degree=ticer_degree)
 
 
 def _reduce_legacy(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
-                   tick=None):
+                   tick=None, ticer_degree=0):
     """Reduce one net; returns ``None`` when there is nothing to do."""
     t = len(graph.terminals)
     n = len(graph.nodes)
@@ -576,7 +580,7 @@ def _reduce_legacy(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
         return None
     if n > max_nodes:
         from . import ticer
-        return ticer.reduce_ticer(graph, tick=tick)
+        return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
     if t == 0:
         warnings.append("no terminals")
         return None
@@ -632,7 +636,7 @@ def _reduce_legacy(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
     if worst > max_r_error:
         from . import ticer
         try:
-            return ticer.reduce_ticer(graph, tick=tick)
+            return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree)
         except Exception:
             warnings.append("star R mismatch %.0f%%; TICER fallback failed" %
                             (worst * 100.0))

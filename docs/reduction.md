@@ -10,10 +10,25 @@ and, optionally, an OA view.
 |---|---|---|
 | Algorithm | `auto` | `auto`, `star`, `tree`, `kstar`, `ticer_sparse`, `ticer` |
 | Ground net | `rc` | `rc` Keep RC, `rc_sparse` Simplify R, `ideal` Ideal ground |
+| Precision | `moderate` | `conservative` / `moderate` / `liberal`; see §1.1 |
 | Top K CC | 3 | Coupling partners kept per victim net |
 | Max nodes | 600 | Exact-reduction node limit; larger nets use TICER |
-| Max R error | 25 % | Skip a net whose star-fit R error exceeds this fraction |
+| Max R error | preset | Skip a net whose star/tree/k-star R error exceeds this fraction; an explicit value overrides the preset gate |
 | Processes | Auto | Worker processes for the per-net reduction; Auto = min(8, CPUs, nets/8), capped by `plan_processes` |
+
+### 1.1 Precision presets
+
+| Preset | Star/tree gate | Negative resistors | TICER pruning | GF22 bgr.dspf |
+|---|---:|---|---|---:|
+| `conservative` | 5 % | kept, net skipped | off | 3.18 MB, AC 5.4 % |
+| `moderate` (default) | 25 % | kept, net skipped | off | 3.18 MB, AC 5.4 % |
+| `liberal` | 50 % | dropped (warning) | degree 6 | 0.74 MB, AC 16.4 % |
+
+`conservative` and `moderate` only differ where a star/tree/k-star fit lands
+between 5 % and 25 %; GF22 has no such net, so both land on the same netlist.
+`liberal` is the old size-first behaviour and is not suitable for AC/noise
+sign-off. A non-default preset is written into the plan warnings and into the
+default view name (`pex88_schrc_c_...` / `pex88_schrc_l_...`).
 
 `auto` chooses by pin count and falls back to TICER sparse when the tree
 error exceeds 50 %. Large nets are eliminated low-degree first; the order

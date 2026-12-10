@@ -113,6 +113,7 @@
       kcc: isFinite(kcc) ? kcc : 3,
       max_nodes: isFinite(nodes) ? nodes : 600,
       max_r_error: isFinite(rerr) ? Math.max(0, Math.min(100, rerr)) / 100 : 0.25,
+      precision: $("red-precision").value || "moderate",
       algorithm: $("red-algorithm").value || "auto",
       ground_mode: $("red-ground").value || "rc",
       processes: isFinite(procs) && procs >= 0 ? procs : 0,
@@ -125,6 +126,7 @@
       "kcc=" + encodeURIComponent(opt.kcc),
       "max_nodes=" + encodeURIComponent(opt.max_nodes),
       "max_r_error=" + encodeURIComponent(opt.max_r_error),
+      "precision=" + encodeURIComponent(opt.precision),
       "algorithm=" + encodeURIComponent(opt.algorithm),
       "ground_mode=" + encodeURIComponent(opt.ground_mode),
       "processes=" + encodeURIComponent(opt.processes),
@@ -311,7 +313,7 @@
   function fillTarget(data) {
     const view = data.default_view || "";
     if (view) {
-      const m = view.match(/^pex88_schrc_[a-z]+_[a-z]+_k\d+_(.+)$/);
+      const m = view.match(/^pex88_schrc_(?:[cl]_)?[a-z]+_[a-z]+_k\d+_(.+)$/);
       if (m) state.viewTail = m[1];
       if (!state.viewDirty || !$("red-view").value) $("red-view").value = view;
     }
@@ -329,7 +331,8 @@
     const gnd = {rc: "rc", rc_sparse: "rs", ideal: "id"}[$("red-ground").value] || "rc";
     const kcc = parseInt($("red-kcc").value, 10);
     if (!Number.isFinite(kcc) || kcc < 0) return;
-    $("red-view").value = "pex88_schrc_" + alg + "_" + gnd + "_k" + kcc +
+    const pre = {conservative: "c_", liberal: "l_"}[$("red-precision").value] || "";
+    $("red-view").value = "pex88_schrc_" + pre + alg + "_" + gnd + "_k" + kcc +
       "_" + state.viewTail;
     resetOverwrite();
   }
@@ -588,6 +591,7 @@
       $("red-kcc").value = 3;
       $("red-nodes").value = 600;
       $("red-rerr").value = 25;
+      $("red-precision").value = "moderate";
       $("red-algorithm").value = "auto";
       $("red-ground").value = "rc";
       const savedProcs = localStorage.getItem("pex88.planProcesses");
@@ -733,6 +737,7 @@
     const o = row.options || {};
     $("red-algorithm").value = o.algorithm || "auto";
     $("red-ground").value = o.ground_mode || "rc";
+    $("red-precision").value = o.precision || "moderate";
     $("red-kcc").value = o.kcc === undefined ? 3 : o.kcc;
     $("red-nodes").value = o.max_nodes === undefined ? 600 : o.max_nodes;
     $("red-rerr").value = o.max_r_error === undefined
@@ -922,9 +927,14 @@
     $("red-processes").addEventListener("change", () => {
       localStorage.setItem("pex88.planProcesses", $("red-processes").value);
     });
-    ["red-kcc", "red-nodes", "red-rerr", "red-algorithm", "red-ground"].forEach((id) => {
+    $("red-precision").addEventListener("change", () => {
+      const gate = { conservative: 5, moderate: 25, liberal: 50 }[$("red-precision").value];
+      if (gate !== undefined) $("red-rerr").value = gate;
+      markPlanStale();
+    });
+    ["red-kcc", "red-nodes", "red-rerr", "red-precision", "red-algorithm", "red-ground"].forEach((id) => {
       const sync = () => {
-        if (id === "red-kcc" || id === "red-algorithm" || id === "red-ground") {
+        if (id === "red-kcc" || id === "red-precision" || id === "red-algorithm" || id === "red-ground") {
           autoViewName();
         }
       };

@@ -617,3 +617,43 @@ R2 OUT M1:d 100
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrecisionPresets(unittest.TestCase):
+    def negative_net(self):
+        net = NetData(name="NEG", total_c=1e-15)
+        net.terminals = ["a", "b"]
+        net.resistors.append(("a", "b", 10.0))
+        net.resistors.append(("a", "m", 4.0))
+        net.resistors.append(("b", "m", -2.0))
+        net.capacitors.append(("a", None, 1e-15, "ground"))
+        return net
+
+    def test_presets_resolve(self):
+        from pex88.reduction import service
+        self.assertEqual(service.resolve_precision("conservative"),
+                         ("conservative", 0.05, "skip", 0))
+        self.assertEqual(service.resolve_precision("moderate"),
+                         ("moderate", 0.25, "skip", 0))
+        self.assertEqual(service.resolve_precision("liberal"),
+                         ("liberal", 0.50, "drop", 6))
+        # An explicit gate overrides the preset, policy still comes from it.
+        self.assertEqual(service.resolve_precision("liberal", 0.1),
+                         ("liberal", 0.1, "drop", 6))
+        with self.assertRaises(core.ToolError if hasattr(core, "ToolError") else Exception):
+            service.resolve_precision("fastest")
+
+    def test_conservative_keeps_negative_net(self):
+        from pex88.reduction import service
+        _, gate, policy, degree = service.resolve_precision("conservative")
+        with self.assertRaises(core.UnsafeNet):
+            core.reduce_graph(graph.build(self.negative_net()), max_r_error=gate,
+                              negative_policy=policy, ticer_degree=degree)
+
+    def test_liberal_reduces_negative_net(self):
+        from pex88.reduction import service
+        _, gate, policy, degree = service.resolve_precision("liberal")
+        result = core.reduce_graph(graph.build(self.negative_net()),
+                                   algorithm="ticer_sparse", max_r_error=gate,
+                                   negative_policy=policy, ticer_degree=degree)
+        self.assertEqual(result.topology, "ticer")

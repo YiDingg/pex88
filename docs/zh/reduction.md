@@ -8,10 +8,24 @@ RC 降阶把大的提取 DSPF 变成更小、仿真更快的网络。PEX88 不�
 |---|---|---|
 | 算法 | `auto` | `auto`、`star`、`tree`、`kstar`、`ticer_sparse`、`ticer` |
 | 地网 | `rc` | `rc` Keep RC、`rc_sparse` Simplify R、`ideal` Ideal ground |
+| 精度预设 | `moderate` | `conservative` / `moderate` / `liberal`，见 §1.1 |
 | Top K CC | 3 | 每个 victim 网保留的耦合伙伴数 |
 | Max nodes | 600 | 精确降阶节点上限；更大的网走 TICER |
-| Max R error | 25 % | 星形拟合 R 误差超过该比例的网跳过 |
+| Max R error | 随预设 | star/tree/k-star 拟合 R 误差超过该比例的网跳过；显式值覆盖预设门槛 |
 | Processes | Auto | 按网降阶的进程数；Auto = min(8, 核数, 网数/8)，上限由 `plan_processes` 控制 |
+
+### 1.1 精度预设
+
+| 预设 | star/tree 门槛 | 负电阻网 | TICER 剪边 | GF22 bgr.dspf |
+|---|---:|---|---|---:|
+| `conservative` | 5 % | 保留，整网跳过 | 关 | 3.18 MB，AC 5.4 % |
+| `moderate` (默认) | 25 % | 保留，整网跳过 | 关 | 3.18 MB，AC 5.4 % |
+| `liberal` | 50 % | 丢弃 (warning) | 6 度 | 0.74 MB，AC 16.4 % |
+
+`conservative` 与 `moderate` 只在 star/tree/k-star 拟合误差落在 5 %–25 % 的网上
+有差别，GF22 没有这种网，所以两者网表相同。`liberal` 是旧的"体积优先"行为，
+不适合 AC/噪声签核。非默认预设会写进 plan warning，并进入默认视图名
+(`pex88_schrc_c_...` / `pex88_schrc_l_...`)。
 
 `auto` 按引脚数选择，树模型误差超过 50 % 时回退 TICER sparse。大网按低度数优先消元，消元顺序用惰性堆维护，10k 节点的电源网格不到 1 s。
 

@@ -135,8 +135,15 @@ class PlanCacheLock(unittest.TestCase):
             actual = service.build_plan_cached(job, **service.AUTO_PLAN_OPTIONS)
         self.assertIs(actual, plan)
         self.assertEqual(lock.call_args_list, [mock.call(Path("reduction/plan.json.gz.lock"))] * 2)
-        load.assert_called_once_with(job, service.AUTO_PLAN_OPTIONS,
-                                     source_stamp=("source", 1, 2, "digest"))
+        load.assert_called_once()
+        call_job, call_options = load.call_args.args
+        self.assertIs(call_job, job)
+        for key, value in service.AUTO_PLAN_OPTIONS.items():
+            self.assertEqual(call_options[key], value)
+        self.assertEqual(call_options["negative_policy"], "skip")
+        self.assertEqual(call_options["ticer_degree"], 0)
+        self.assertEqual(load.call_args.kwargs["source_stamp"],
+                         ("source", 1, 2, "digest"))
         build.assert_not_called()
 
 

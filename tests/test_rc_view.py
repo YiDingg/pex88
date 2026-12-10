@@ -26,6 +26,22 @@ Cg_2 IN VSS 1f
 
 
 class ViewName(unittest.TestCase):
+    def test_precision_changes_the_view_name(self):
+        self.assertEqual(
+            default_rc_view_name("t12", "gate", "typical", 27,
+                                 algorithm="auto", ground_mode="rc", kcc=3),
+            "pex88_schrc_a_rc_k3_dspf_gate_typical_p27C")
+        self.assertEqual(
+            default_rc_view_name("t12", "gate", "typical", 27,
+                                 algorithm="auto", ground_mode="rc", kcc=3,
+                                 precision="liberal"),
+            "pex88_schrc_l_a_rc_k3_dspf_gate_typical_p27C")
+        self.assertEqual(
+            default_rc_view_name("t12", "gate", "typical", 27,
+                                 algorithm="auto", ground_mode="rc", kcc=3,
+                                 precision="conservative"),
+            "pex88_schrc_c_a_rc_k3_dspf_gate_typical_p27C")
+
     def test_default_has_schrc_prefix_and_setup(self):
         self.assertEqual(default_rc_view_name("t12", "gate", "typical", 27),
                          "pex88_schrc_a_rc_k3_dspf_gate_typical_p27C")

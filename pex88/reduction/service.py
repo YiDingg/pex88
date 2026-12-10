@@ -23,12 +23,55 @@ from . import core, graph, netlist
 # default settings, so its first ``Generate plan`` hits the cache instead of
 # recomputing.  Keep this in sync with the defaults in web/reduction.js and
 # WebHandler._reduction_options.
+PRECISION_PRESETS = {
+    "conservative": {
+        "label": "Conservative",
+        "max_r_error": 0.05,
+        "negative_policy": "skip",
+        "ticer_degree": 0,
+        "summary": "5% star gate, negative-R nets kept unreduced, no TICER pruning",
+    },
+    "moderate": {
+        "label": "Moderate",
+        "max_r_error": 0.25,
+        "negative_policy": "skip",
+        "ticer_degree": 0,
+        "summary": "25% star gate, negative-R nets kept unreduced, no TICER pruning",
+    },
+    "liberal": {
+        "label": "Liberal",
+        "max_r_error": 0.50,
+        "negative_policy": "drop",
+        "ticer_degree": 6,
+        "summary": "50% star gate, negative resistors dropped, TICER degree pruning 6",
+    },
+}
+PRECISION_DEFAULT = "moderate"
+
+
+def resolve_precision(precision, max_r_error=None):
+    """Return (name, star_gate, negative_policy, ticer_degree).
+
+    ``max_r_error`` overrides the preset's star gate when the caller set it
+    explicitly; the negative-resistor policy and TICER pruning come from the
+    preset only.
+    """
+    key = str(precision or PRECISION_DEFAULT).strip().lower()
+    preset = PRECISION_PRESETS.get(key)
+    if preset is None:
+        raise ToolError("precision must be one of %s" %
+                        ", ".join(sorted(PRECISION_PRESETS)))
+    gate = preset["max_r_error"] if max_r_error is None else float(max_r_error)
+    return key, gate, preset["negative_policy"], preset["ticer_degree"]
+
+
 AUTO_PLAN_OPTIONS = {
     "kcc": 3,
     "max_nodes": 600,
     "max_r_error": 0.25,
     "algorithm": "auto",
     "ground_mode": "rc",
+    "precision": PRECISION_DEFAULT,
     "nets": [],
 }
 
@@ -45,6 +88,9 @@ class ReductionPlan:
     reductions: dict
     algorithm: str = "auto"
     ground_mode: str = "rc"
+    precision: str = PRECISION_DEFAULT
+    negative_policy: str = "skip"
+    ticer_degree: int = 0
     skipped: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     created: str = ""
@@ -131,6 +177,9 @@ class ReductionPlan:
             "ground_net": self.ground_net,
             "options": {"kcc": self.kcc, "max_nodes": self.max_nodes,
                         "max_r_error": self.max_r_error,
+                        "precision": self.precision,
+                        "negative_policy": self.negative_policy,
+                        "ticer_degree": self.ticer_degree,
                         "algorithm": self.algorithm,
                         "ground_mode": self.ground_mode,
                         "nets": self.nets_requested},
@@ -160,6 +209,9 @@ class ReductionPlan:
             max_r_error=float((data.get("options") or {}).get("max_r_error", 0.25)),
             algorithm=(data.get("options") or {}).get("algorithm") or "auto",
             ground_mode=(data.get("options") or {}).get("ground_mode") or "rc",
+            precision=(data.get("options") or {}).get("precision") or PRECISION_DEFAULT,
+            negative_policy=(data.get("options") or {}).get("negative_policy") or "skip",
+            ticer_degree=int((data.get("options") or {}).get("ticer_degree") or 0),
             reductions=reductions,
             skipped=list(data.get("skipped") or []),
             warnings=list(data.get("warnings") or []),
@@ -184,11 +236,16 @@ _APPLIED_LOCK = threading.Lock()
 
 
 def _options_dict(kcc, max_nodes, nets, max_r_error,
-                  algorithm="auto", ground_mode="rc"):
+                  algorithm="auto", ground_mode="rc",
+                  precision=PRECISION_DEFAULT, negative_policy="skip",
+                  ticer_degree=0):
     return {"kcc": int(kcc), "max_nodes": int(max_nodes),
             "max_r_error": float(max_r_error),
             "algorithm": algorithm or "auto",
             "ground_mode": ground_mode or "rc",
+            "precision": precision or PRECISION_DEFAULT,
+            "negative_policy": negative_policy or "skip",
+            "ticer_degree": int(ticer_degree or 0),
             "nets": sorted(nets or [])}
 
 
@@ -586,14 +643,16 @@ def _finish_item(name, net, item, reductions, skipped, max_r_error):
     except Exception:
         item.source_r_path = 0.0
     item.source_rc = item.source_r_path * item.source_c_total
-    # The 25 % gate belongs to the single-hub star.  Tree, k-star, TICER and
-    # ideal-ground models are deliberate approximations and report their
-    # error in the plan instead of being dropped.
-    if item.topology == "star" and item.r_error > max_r_error:
+    # Star, tree and k-star are approximations with a measured R error; the
+    # precision preset gates all three.  TICER is an exact Schur elimination
+    # (r_error_kind "claimed") and ideal ground is a deliberate model, so
+    # neither is dropped here.
+    if (item.topology in ("star", "tree", "kstar")
+            and item.r_error > max_r_error):
         skipped.append({
             "net": name,
-            "reason": "star R error %.1f%% > %.1f%%" % (
-                item.r_error * 100.0, max_r_error * 100.0),
+            "reason": "%s R error %.1f%% > %.1f%%" % (
+                item.topology, item.r_error * 100.0, max_r_error * 100.0),
         })
         return False
     reductions[name] = item
@@ -614,9 +673,11 @@ def _file_sha256(path, limit=256 * 1024 * 1024):
         return ""
 
 
-def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
+def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=None,
                progress=None, algorithm="auto", ground_mode="rc",
-               processes=0, process_cap=None):
+               processes=0, process_cap=None, precision=PRECISION_DEFAULT):
+    precision, max_r_error, negative_policy, ticer_degree = resolve_precision(
+        precision, max_r_error)
     started = time.perf_counter()
     path = parasitics.discover(job)
     parsed = dspf.parse(path)
@@ -633,6 +694,9 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
     reductions = {}
     skipped = []
     warnings = list(parsed.warnings)
+    if precision != PRECISION_DEFAULT:
+        warnings.append("precision=%s: %s" %
+                        (precision, PRECISION_PRESETS[precision]["summary"]))
 
     from . import parallel as parallel_reduction
     reduce_started = time.perf_counter()
@@ -647,7 +711,9 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
                 path, ground,
                 {"kcc": kcc, "max_nodes": max_nodes,
                  "max_r_error": max_r_error, "algorithm": algorithm,
-                 "ground_mode": ground_mode, "technology": technology},
+                 "ground_mode": ground_mode, "technology": technology,
+                 "negative_policy": negative_policy,
+                 "ticer_degree": ticer_degree},
                 workers, progress=progress)
         except Exception as exc:
             warnings.append("parallel plan failed (%s); ran serially" % exc)
@@ -678,7 +744,9 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
                                     external_caps=graph.graph_couplings(external[name])),
                         kcc=kcc, max_nodes=max_nodes, max_r_error=max_r_error,
                         tick=tick, algorithm=algorithm, ground_mode=ground_mode,
-                        is_ground=(name == ground))
+                        is_ground=(name == ground),
+                        negative_policy=negative_policy,
+                        ticer_degree=ticer_degree)
                 except core.UnsafeNet as exc:
                     skipped.append({"net": name, "reason": str(exc)})
                     continue
@@ -741,6 +809,8 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
         design=parsed.meta.design or path.stem, ground_net=ground,
         kcc=kcc, max_nodes=max_nodes, max_r_error=max_r_error,
         reductions=reductions, algorithm=algorithm, ground_mode=ground_mode,
+        precision=precision, negative_policy=negative_policy,
+        ticer_degree=ticer_degree,
         skipped=skipped, warnings=warnings,
         context=context, source_info=source_info,
         nets_requested=sorted(wanted), nets_in_source=len(parsed.nets),
@@ -765,12 +835,19 @@ _PLAN_CACHE_MAX = 2
 _PLAN_CACHE_LOCK = threading.Lock()
 
 
-def build_plan_cached(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
+def build_plan_cached(job, kcc=3, max_nodes=600, nets=None, max_r_error=None,
                       progress=None, algorithm="auto", ground_mode="rc",
-                      processes=0, process_cap=None, require_persisted=False):
+                      processes=0, process_cap=None, require_persisted=False,
+                      precision=PRECISION_DEFAULT):
     """Share a cache build between automatic and manual plan requests."""
+    precision, gate, negative_policy, ticer_degree = resolve_precision(
+        precision, max_r_error)
+    max_r_error = gate
     options = _options_dict(kcc, max_nodes, nets, max_r_error,
-                            algorithm=algorithm, ground_mode=ground_mode)
+                            algorithm=algorithm, ground_mode=ground_mode,
+                            precision=precision,
+                            negative_policy=negative_policy,
+                            ticer_degree=ticer_degree)
     path = plan_cache_path(job, options)
     if require_persisted and path is None:
         raise ToolError("The job has no directory for its plan cache")
@@ -797,7 +874,8 @@ def build_plan_cached(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
             plan = build_plan(job, kcc=kcc, max_nodes=max_nodes, nets=nets,
                               max_r_error=max_r_error, progress=progress,
                               algorithm=algorithm, ground_mode=ground_mode,
-                              processes=processes, process_cap=process_cap)
+                              processes=processes, process_cap=process_cap,
+                              precision=precision)
             if _source_stamp(job) != stamp:
                 raise ToolError("Source netlist changed while building the plan; retry")
             plan.elapsed_sec = round(time.time() - started, 3)

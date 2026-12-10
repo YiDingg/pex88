@@ -359,6 +359,13 @@
           <label>Max nodes
             <input id="red-nodes" type="number" min="32" max="50000" step="1" value="600">
           </label>
+          <label>Precision
+            <select id="red-precision" title="Error/size preset; conservative is the most accurate">
+              <option value="conservative">Conservative (most accurate)</option>
+              <option value="moderate" selected>Moderate</option>
+              <option value="liberal">Liberal (smallest)</option>
+            </select>
+          </label>
           <label>Max R error (%)
             <input id="red-rerr" type="number" min="0" max="100" step="1" value="25">
           </label>

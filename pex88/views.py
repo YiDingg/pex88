@@ -50,7 +50,8 @@ _BUILTIN_CAPS = {item["id"]: technologies.capabilities(item)
 
 
 def default_rc_view_name(tech_id, level=None, corner=None, temp=27,
-                         algorithm="auto", ground_mode="rc", kcc=3):
+                         algorithm="auto", ground_mode="rc", kcc=3,
+                         precision="moderate"):
     """Build the view name for a reduced-RC (back-annotated) DSPF view.
 
     Format: ``pex88_schrc_<algorithm>_<ground>_k<kcc>_<post-view>``, for
@@ -61,6 +62,10 @@ def default_rc_view_name(tech_id, level=None, corner=None, temp=27,
     """
     alg = RC_ALGORITHM_CODES.get(str(algorithm or "auto").lower(), "a")
     gnd = RC_GROUND_CODES.get(str(ground_mode or "rc").lower(), "rc")
+    # Non-default precision changes the netlist, so it must not share a view
+    # name with moderate.  The default preset keeps the historical name.
+    pre = {"conservative": "c", "liberal": "l"}.get(
+        str(precision or "moderate").lower())
     try:
         k = int(kcc)
     except (TypeError, ValueError):
@@ -68,7 +73,8 @@ def default_rc_view_name(tech_id, level=None, corner=None, temp=27,
     post = default_view_name(tech_id, "dspf", level, corner, temp)
     if post.startswith("pex88_"):
         post = post[len("pex88_"):]
-    return "pex88_schrc_%s_%s_k%d_%s" % (alg, gnd, k, post)
+    head = "pex88_schrc_" + (pre + "_" if pre else "")
+    return head + "%s_%s_k%d_%s" % (alg, gnd, k, post)
 
 
 def _temp(value):

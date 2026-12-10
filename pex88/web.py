@@ -324,12 +324,17 @@ class Handler(BaseHTTPRequestHandler):
         if ground_mode not in reduction_core.GROUND_MODES:
             raise ValueError("ground_mode must be one of %s" %
                              ", ".join(reduction_core.GROUND_MODES))
+        precision = str(value("precision", "moderate") or "moderate").strip().lower()
+        if precision not in reduction_service.PRECISION_PRESETS:
+            raise ValueError("precision must be one of %s" %
+                             ", ".join(sorted(reduction_service.PRECISION_PRESETS)))
         return {
             "kcc": as_int("kcc", 3, 0, 64),
             "max_nodes": as_int("max_nodes", 600, 32, 50000),
             "max_r_error": as_float("max_r_error", 0.25, 0.0, 1.0),
             "algorithm": algorithm,
             "ground_mode": ground_mode,
+            "precision": precision,
             "nets": nets,
             "processes": as_int("processes", 0, 0, 64),
         }
@@ -352,7 +357,8 @@ class Handler(BaseHTTPRequestHandler):
             spec.get("corner"), spec.get("temp", 27),
             algorithm=options.get("algorithm", "auto"),
             ground_mode=options.get("ground_mode", "rc"),
-            kcc=options.get("kcc", 3))
+            kcc=options.get("kcc", 3),
+            precision=options.get("precision", "moderate"))
 
     def _reduction_target(self, job):
         spec = job.get("spec") or {}
@@ -385,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
     def _options_key(job_id, options):
         return (job_id, int(options["kcc"]), int(options["max_nodes"]),
                 float(options["max_r_error"]), options.get("algorithm", "auto"),
-                options.get("ground_mode", "rc"),
+                options.get("ground_mode", "rc"), options.get("precision", "moderate"),
                 tuple(sorted(options["nets"])))
 
     def _plan_task(self, job_id, options):
