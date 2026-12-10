@@ -85,6 +85,19 @@ the `.gz` name.
 `calibre_rule_compile` covers Calibre rule compilation and missing INCLUDE
 files. Historical summaries keep their old classification.
 
+### Problem library 3.2.0 (v0.8.6)
+
+Four causes came out of the 2026-12-10 triage, and `power_ground_missing` now
+also matches the `POWER_NETS not found ...` line from the CDL check:
+
+- `starrc_command_failed` - StarXtract exited non-zero.
+- `netlist_not_written` - extraction finished but the DSPF was not produced.
+- `lvs_failed_generic` - LVS failed without a named rule error.
+- `profile_deck_missing` - the technology profile has no deck for the request.
+
+Historical summaries keep their classification; the new causes apply to jobs
+that finish after the upgrade.
+
 ## 3. Checking the running version
 
 ```bash

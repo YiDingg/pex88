@@ -72,6 +72,18 @@ GF45 的 StarRC 产物改放 `out/` (`<cell>.spf`、`.cc`、`.star_sum`、`.spic
 
 `calibre_rule_compile` 覆盖 Calibre 规则编译失败与 INCLUDE 缺失。历史摘要保留旧分类。
 
+### 问题库 3.2.0 (v0.8.6)
+
+2026-12-10 的 triage 新增四条，`power_ground_missing` 同时匹配 CDL 检查输出的
+`POWER_NETS not found ...`：
+
+- `starrc_command_failed`: StarXtract 退出码非零。
+- `netlist_not_written`: 提取完成但没有生成 DSPF。
+- `lvs_failed_generic`: LVS 失败但报告里没有点名的规则错误。
+- `profile_deck_missing`: 工艺 profile 缺少对应 deck。
+
+历史摘要保持原有归类；新条目只对升级后完成的任务生效。
+
 ## 3. 查看运行版本
 
 ```bash

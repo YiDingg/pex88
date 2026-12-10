@@ -1,8 +1,87 @@
 {
-  "version": "3.1.0",
-  "updated": "2026-12-09",
+  "version": "3.2.0",
+  "updated": "2026-12-10",
   "note": "Patterns are Python regular expressions, case-insensitive. Most specific causes first; the matcher prefers more matched patterns.",
   "causes": [
+    {
+      "id": "starrc_command_failed",
+      "title": "StarXtract exited non-zero",
+      "stage": [
+        "starrc"
+      ],
+      "any": [
+        "Command failed \\(exit=[1-9][0-9]*\\): .*StarXtract"
+      ],
+      "cause": "StarRC never reached the point of writing an SPF; the exit code alone does not name the reason.",
+      "fix": [
+        "Read <cell>.star_sum and the star/ directory for the first ERROR line.",
+        "Check the SNPSLMD licence checkout for StarXtract.",
+        "Confirm TCAD_GRD_FILE, MAPPING_FILE and POWER_GROUND_NETS in decks/star.cmd."
+      ],
+      "tags": [
+        "starrc",
+        "license"
+      ],
+      "added": "2026-12-10"
+    },
+    {
+      "id": "netlist_not_written",
+      "title": "Extraction finished but wrote no netlist",
+      "stage": [],
+      "any": [
+        "Extraction finished but .* was not produced"
+      ],
+      "cause": "The extractor returned success, but the DSPF the wrapper expected is not in out/.",
+      "fix": [
+        "Read logs/run.log around the extractor exit and the output name it printed.",
+        "Check that the corner and temperature in the name match what the profile expects.",
+        "Check free space on the output filesystem."
+      ],
+      "tags": [
+        "extract",
+        "output"
+      ],
+      "added": "2026-12-10"
+    },
+    {
+      "id": "lvs_failed_generic",
+      "title": "LVS failed without a named rule error",
+      "stage": [
+        "lvs"
+      ],
+      "any": [
+        "LVS failed; see lvs\\.report",
+        "GF22 LVS failed; see lvs\\.report"
+      ],
+      "cause": "Calibre produced a report but the wrapper stopped before a usable comparison.",
+      "fix": [
+        "Open lvs/lvs.report and search for INCORRECT, SHORT and UNMATCHED.",
+        "Compare the top-level pins in the report with the CDL .SUBCKT ports.",
+        "Check POWER_GROUND_NETS and the SUB handling before rerunning."
+      ],
+      "tags": [
+        "lvs"
+      ],
+      "added": "2026-12-10"
+    },
+    {
+      "id": "profile_deck_missing",
+      "title": "Technology profile has no deck",
+      "stage": [],
+      "any": [
+        "KeyError: 'deck'"
+      ],
+      "cause": "The job asked for a deck the active profile does not define; the template lookup raised KeyError.",
+      "fix": [
+        "Check deck_family and the decks/ templates in config/technologies/<tech>.yaml.",
+        "Confirm the profile version matches the tool version.",
+        "Rerun the same setup after the profile is fixed."
+      ],
+      "tags": [
+        "configuration"
+      ],
+      "added": "2026-12-10"
+    },
     {
       "id": "input_file_missing",
       "title": "Input GDS or CDL file is missing",
@@ -375,6 +454,7 @@
         "starrc"
       ],
       "any": [
+        "POWER_NETS not found",
         "POWER_GROUND_NETS.*empty",
         "power/ground.*not found",
         "no power.*net"

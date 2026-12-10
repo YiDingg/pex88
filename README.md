@@ -478,9 +478,18 @@ is added automatically.
 
 ## Documentation
 
-`docs/` holds the manual (English in `docs/`, Chinese in `docs/zh/`); the same
-text is served inside the web UI. Start with `docs/quickstart.md`, then
-`docs/cli.md` and `docs/technologies.md`.
+The manual lives in [`docs/`](docs/README.md) (English) and
+[`docs/zh/`](docs/zh/README.md) (Chinese); the same pages are served inside the
+web UI under **Docs**.
+
+- [Manual index](docs/README.md) - what every page covers
+- [Quick start](docs/quickstart.md) - install and a first extraction
+- [CLI](docs/cli.md) - `run`, `batch`, `reduce`, `compare`
+- [Technologies](docs/technologies.md) - the four profiles, corners and decks
+- [Reduction](docs/reduction.md) - algorithms, plans and accuracy
+- [Problem library](docs/problem-library.md) - triage and failure diagnosis
+- [Admin and deployment](docs/admin.md) - shared install, ACL, upgrades
+- [HTTP API](docs/api.md) - the endpoints behind the page
 
 `CHANGELOG.md` is the authoritative release history; git tags mark each release.
 
