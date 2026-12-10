@@ -167,7 +167,23 @@ pex88 config check --deep
 `--deep` checks required files, tool commands and `version_min`. A job records
 `profile.digest` in its JSON so the resolved configuration can be reproduced.
 
-## 10. Access policy
+## 10. Site paths
+
+`site/site.yaml` holds the three absolute paths the code must not carry:
+
+```yaml
+work_root: /work/%s/PEX88    # %s is the account name
+kb_dir: /opt/pex88/pex88_kb
+backup_root: /opt/pex88_backup
+```
+
+A missing file or a missing key falls back to an account-relative default
+(`~/PEX88/<account>`, `~/.pex88/kb`, `~/pex88_backup`), and
+`PEX88_BACKUP_ROOT` still overrides `backup_root`. `tools/deploy.sh` writes the
+file on first install, so the package and the public tree never contain a lab
+path.
+
+## 11. Access policy
 
 `site/access.yaml` (or the packaged `config/access.yaml`) limits which
 technologies an account can submit:

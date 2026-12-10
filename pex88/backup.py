@@ -21,7 +21,6 @@ import shutil
 import time
 from pathlib import Path
 
-DEFAULT_ROOT = "/opt/pex88_backup"
 KEEP_DAYS = 360
 MAX_PER_KEY = 500
 
@@ -36,9 +35,24 @@ ERROR_LINES = 200
 HOME_FILES = ("config.json", "token")
 HOME_SUBDIR_FILES = ("stats/stage_times.json",)
 
-# Standard shared locations, used when the caller has no config at hand.
-DEFAULT_KB = "/opt/pex88/pex88_kb"
-DEFAULT_SITE = "/opt/pex88/site"
+def _site_paths():
+    from . import profile
+    return profile.site_paths()
+
+
+def default_root():
+    """Snapshot root: env, then site/site.yaml, then ~/pex88_backup."""
+    return (os.environ.get("PEX88_BACKUP_ROOT") or _site_paths()["backup_root"]
+            or str(Path.home() / "pex88_backup"))
+
+
+def default_kb():
+    return _site_paths()["kb_dir"] or str(Path.home() / ".pex88" / "kb")
+
+
+def default_site():
+    from . import profile
+    return str(profile.SITE_DIR)
 
 
 def _user():
@@ -51,7 +65,7 @@ def _user():
 
 def store(site=False):
     """Per-user snapshot root; ``site`` selects the shared policy subtree."""
-    base = os.environ.get("PEX88_BACKUP_ROOT") or DEFAULT_ROOT
+    base = default_root()
     candidate = Path(base).expanduser() / _user()
     try:
         candidate.mkdir(parents=True, exist_ok=True)
@@ -80,8 +94,8 @@ def key_for(path, kb_dir=None, site_dir=None):
         return None
     except ValueError:
         pass
-    for prefix, label in ((kb_dir or DEFAULT_KB, "kb"),
-                          (site_dir or DEFAULT_SITE, "site")):
+    for prefix, label in ((kb_dir or default_kb(), "kb"),
+                          (site_dir or default_site(), "site")):
         try:
             rel = path.relative_to(Path(prefix).expanduser())
         except ValueError:
@@ -154,7 +168,7 @@ def _snapshot(path, reason="write", kb_dir=None, site_dir=None, force=False):
 def snapshot_all(reason="cron", kb_dir=None, site_dir=None, site_only=False):
     """Snapshot every covered file; return a list of (key, snapshot path)."""
     written = []
-    kb = Path(kb_dir or DEFAULT_KB).expanduser()
+    kb = Path(kb_dir or default_kb()).expanduser()
 
     def take(path):
         key = key_for(path, kb_dir=str(kb), site_dir=site_dir)
@@ -172,7 +186,7 @@ def snapshot_all(reason="cron", kb_dir=None, site_dir=None, site_only=False):
             for current in sorted(kb.rglob("*")):
                 if current.is_file() and not current.name.startswith("."):
                     take(current)
-    policies = Path(site_dir or DEFAULT_SITE).expanduser()
+    policies = Path(site_dir or default_site()).expanduser()
     if policies.is_dir():
         for current in sorted(policies.rglob("*")):
             if current.is_file() and not current.name.startswith("."):
@@ -362,9 +376,9 @@ def _live_path(key, kb_dir=None, site_dir=None):
     if key in HOME_FILES or key in HOME_SUBDIR_FILES:
         return home / key
     if key.startswith("kb/"):
-        return Path(kb_dir or DEFAULT_KB).expanduser() / key[3:]
+        return Path(kb_dir or default_kb()).expanduser() / key[3:]
     if key.startswith("site/"):
-        return Path(site_dir or DEFAULT_SITE).expanduser() / key[5:]
+        return Path(site_dir or default_site()).expanduser() / key[5:]
     return None
 
 

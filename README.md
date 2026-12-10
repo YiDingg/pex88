@@ -7,7 +7,7 @@ profiles, so adding a process does not touch the code.
 
 | Technology | Extractor | Outputs |
 |---|---|---|
-| GF45 (45spclo) | StarRC | SPF, post-layout Spectre template |
+| GF45 (`45spclo`) | StarRC | SPF, post-layout Spectre template |
 | T28 (`tsmcN28`) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW |
 | T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE |
 | GF22 (`cmos22fdsoi`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |

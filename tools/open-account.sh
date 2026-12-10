@@ -1,0 +1,102 @@
+#!/bin/bash
+# ===========================================================================
+# pex88 open-account.sh (root): register one Unix account with PEX88.
+#
+# Usage:
+#   tools/open-account.sh <account> <tech[,tech...]>
+#
+# Steps, in order:
+#   1. site/access.yaml: accounts.<account> = [tech...] (backup first)
+#   2. ACL: read on v<version> and site/, read/write on pex88_kb
+#   3. install.sh as the account (config, token, ~/.local/bin/pex88)
+#   4. out_root: replace a sanitized /work default with /work/<account>
+#   5. pex88 restart as the account, verify the technology list, print the URL
+#
+# PEX88_DEST overrides the shared install root (default /opt/pex88).
+# ===========================================================================
+set -euo pipefail
+
+DEST=${PEX88_DEST:-/opt/pex88}
+ACC=${1:-}
+TECHS=${2:-}
+[ -n "$ACC" ] && [ -n "$TECHS" ] || { echo "usage: $0 <account> <tech[,tech...]>" >&2; exit 2; }
+id "$ACC" >/dev/null 2>&1 || { echo "error: no such account: $ACC" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "error: run as root" >&2; exit 2; }
+UHOME=$(getent passwd "$ACC" | cut -d: -f6)
+[ -n "$UHOME" ] && [ -d "$UHOME" ] || { echo "error: no home directory for $ACC" >&2; exit 2; }
+VER=$(cat "$DEST/current/VERSION")
+SITE=$DEST/site/access.yaml
+
+echo "== 1. access policy: $ACC -> [$TECHS] =="
+cp -a "$SITE" "$SITE.bak.$(date +%Y%m%d-%H%M%S)"
+python3 - "$SITE" "$ACC" "$TECHS" <<'PY'
+import re, sys
+path, acc, techs = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path, encoding="utf-8").read()
+entry = "  %s: [%s]" % (acc, techs)
+lines = text.splitlines()
+idx = None
+for i, line in enumerate(lines):
+    if re.match(r"^\s+%s\s*:" % re.escape(acc), line):
+        idx = i
+        break
+if idx is not None:
+    lines[idx] = entry
+else:
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip() == "accounts:":
+            start = i
+            break
+    if start is None:
+        lines += ["", "accounts:", entry]
+    else:
+        j = start + 1
+        while j < len(lines) and (not lines[j].strip() or lines[j].startswith((" ", "\t"))):
+            j += 1
+        lines.insert(j, entry)
+open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+print(entry)
+PY
+
+echo "== 2. ACL =="
+setfacl -R  -m "u:$ACC:rX" "$DEST/$VER"
+setfacl -R -d -m "u:$ACC:rX" "$DEST/$VER"
+setfacl -m "u:$ACC:rX" "$DEST" "$DEST/current"
+setfacl -m "u:$ACC:x" "$DEST/site"
+setfacl -m "u:$ACC:r" "$DEST/site/access.yaml"
+setfacl -R  -m "u:$ACC:rwX" "$DEST/pex88_kb"
+setfacl -R -d -m "u:$ACC:rwX" "$DEST/pex88_kb"
+
+echo "== 3. install as $ACC =="
+su - "$ACC" -c "bash $DEST/current/install.sh"
+
+echo "== 4. output root =="
+python3 - "$UHOME/.pex88/config.json" "$ACC" <<'PY'
+import json, os, sys
+path, acc = sys.argv[1], sys.argv[2]
+with open(path) as fh:
+    data = json.load(fh)
+want = "/work/%s/PEX88" % acc
+current = str(data.get("out_root") or "")
+parent = os.path.dirname(current) or "/"
+if current.startswith("/work/") or not os.path.isdir(parent):
+    data["out_root"] = want
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    print("out_root ->", want)
+else:
+    print("out_root kept:", current)
+PY
+mkdir -p "/work/$ACC"
+chown "$ACC:$ACC" "/work/$ACC"
+chmod 755 "/work/$ACC"
+
+echo "== 5. start and verify =="
+su - "$ACC" -c "$UHOME/.local/bin/pex88 restart"
+PORT=$(python3 -c "import json;print(json.load(open('$UHOME/.pex88/config.json'))['web_port'])")
+TOKEN=$(cat "$UHOME/.pex88/token")
+curl -sI --max-time 5 "http://127.0.0.1:$PORT/" | grep -i "^server" || true
+curl -s --max-time 5 "http://127.0.0.1:$PORT/api/config?token=$TOKEN" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("techs:",[t["id"] for t in d["technologies"]]);print("out_root:",d["out_root"])'
+echo "url: http://127.0.0.1:$PORT/?token=$TOKEN"

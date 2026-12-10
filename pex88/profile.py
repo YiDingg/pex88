@@ -497,6 +497,29 @@ def tool_version(command, args=None, timeout=20):
 ACCESS_FILE = "access.yaml"
 
 
+_SITE_PATHS_CACHE = {}
+
+
+def site_paths():
+    """Site-wide filesystem roots from ``site/site.yaml``.
+
+    Keys: ``work_root`` (a format string, %s = account), ``kb_dir`` and
+    ``backup_root``.  Missing keys fall back to account-relative values, so
+    neither the package nor the public tree carries an absolute lab path;
+    the site file is the only place that does.
+    """
+    data = {"work_root": "~/PEX88/%s", "kb_dir": "", "backup_root": ""}
+    try:
+        loaded = _cached(_SITE_PATHS_CACHE, SITE_DIR / "site.yaml")
+    except Exception:
+        loaded = None
+    if isinstance(loaded, dict):
+        for key in data:
+            if loaded.get(key):
+                data[key] = str(loaded[key])
+    return data
+
+
 def load_access():
     """Site visibility policy: package default, site override wins."""
     data = {"default_policy": "allow", "admins": [], "accounts": {}}

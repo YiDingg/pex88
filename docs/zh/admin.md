@@ -154,7 +154,21 @@ pex88 config check --deep
 `--deep` 检查必需文件、工具命令与 `version_min`。任务 JSON 记录
 `profile.digest`，便于复现当时的解析结果。
 
-## 10. 账号可见性
+## 10. 站点路径
+
+`site/site.yaml` 存放代码里不该出现的三个绝对路径:
+
+```yaml
+work_root: /work/%s/PEX88    # %s 是账号名
+kb_dir: /opt/pex88/pex88_kb
+backup_root: /opt/pex88_backup
+```
+
+文件或某个键缺失时, 回退到相对账号的默认值 (`~/PEX88/<账号>`, `~/.pex88/kb`,
+`~/pex88_backup`); `PEX88_BACKUP_ROOT` 仍可覆盖 `backup_root`。首次部署时由
+`tools/deploy.sh` 写入, 因此发布包与公开树里都不含实验室路径。
+
+## 11. 账号可见性
 
 `site/access.yaml` (或随包的 `config/access.yaml`) 限制账号可提交的工艺：
 

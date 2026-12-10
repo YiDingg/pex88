@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v0.8.8 (2026-12-10)
+
+路径配置化与运维工具:
+
+- `site/site.yaml` 接管三个绝对路径: `work_root` (`%s` 为账号名)、`kb_dir`、
+  `backup_root`。`config.py` 与 `backup.py` 只保留相对账号的默认值, 首次部署由
+  `tools/deploy.sh` 写该文件; 发布包与公开树里不再出现 `/data` 路径。
+- `tools/package.sh` 与 `tools/prepackage_check.sh` 拒绝从脱敏公开树打包
+  (`.SANITIZED` 标记或 `config.py` 里的占位路径), `make_public.py` 生成时写标记。
+- 新增 `tools/open-account.sh <账号> <工艺>`: 改 `site/access.yaml`、加 ACL、
+  跑 `install.sh`、修 `out_root`、重启并自检。
+- `prepackage_check.sh` 增加 bump_version.sh 内嵌 Python 的编译检查。
+- README 的 GF45 工艺名加反引号, 与同表其它工艺一致。
+
 ## v0.8.7 (2026-12-10)
 
 顶栏运维入口与发版整理:
@@ -13,7 +27,8 @@
 - 带上 v0.8.6 标签之后的改动: `pex88 compare` 列出全部未匹配网、
   `tools/shoot_ui.py` (截图并按替换表脱敏)、`tools/deploy.sh` 清理历史
   `deploy_root_*.sh`。
-- 修 `tools/bump_version.sh`: `newline="\n"` 的转义此前被写成真实换行，
+- 修 `tools/bump_version.sh`: `newline="
+"` 的转义此前被写成真实换行，
   脚本一执行就语法错误。
 
 ## v0.8.6 (2026-12-10)

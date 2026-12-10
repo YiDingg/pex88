@@ -51,6 +51,21 @@ if [ -d "$DEST/v$VER" ] && [ "${FORCE:-0}" != "1" ]; then
     exit 3
 fi
 mkdir -p "$DEST"
+# Site-wide paths live here, not in the code: one file per host.  It is also
+# the only place that carries absolute lab paths, so the package stays portable.
+if [ ! -f "$DEST/site/site.yaml" ]; then
+    mkdir -p "$DEST/site"
+    cat > "$DEST/site/site.yaml" <<SITE
+# Paths used when a user config does not set them.
+work_root: ${PEX88_WORK_ROOT:-/work/%s/PEX88}
+kb_dir: $DEST/pex88_kb
+backup_root: ${PEX88_BACKUP_ROOT:-/opt/pex88_backup}
+SITE
+    chown root:root "$DEST/site" "$DEST/site/site.yaml"
+    chmod 755 "$DEST/site"
+    chmod 644 "$DEST/site/site.yaml"
+    echo "site/site.yaml written"
+fi
 STAGE=$(mktemp -d /tmp/pex88-stage-XXXXXX)
 tar xzf "$TAR" -C "$STAGE"
 rm -rf "$DEST/v$VER"

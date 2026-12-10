@@ -32,7 +32,7 @@ DEFAULTS = {
     "lvs_last": {},
     "last_technology": "",
     "form_last": {},
-    "kb_dir": "/opt/pex88/pex88_kb",
+    "kb_dir": "",
     "kb_report": True,
     "kb_inbox": "",
     "power_aliases": [],
@@ -55,7 +55,9 @@ def user_home():
 
 
 def default_out_root(user=None):
-    return "/work/%s/PEX88" % (user or user_name())
+    """Default job root; the site file supplies the lab path."""
+    pattern = profile.site_paths()["work_root"]
+    return os.path.expanduser(pattern % (user or user_name()))
 
 
 def menu_root():
@@ -114,6 +116,9 @@ def load_config(path=None):
 
     if not cfg.get("out_root"):
         cfg["out_root"] = default_out_root()
+    if not cfg.get("kb_dir"):
+        cfg["kb_dir"] = (profile.site_paths()["kb_dir"]
+                         or str(user_home() / "kb"))
     if os.environ.get("PEX88_OUT_ROOT"):
         cfg["out_root"] = os.environ["PEX88_OUT_ROOT"]
     if not cfg.get("token_file"):
