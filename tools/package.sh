@@ -11,6 +11,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHON="${PYTHON:-python3}"
 VER=$(tr -d '[:space:]' < VERSION)
+# A sanitized public tree must never become a deployment package: its
+# defaults point at placeholders (/work, /opt/pex88) that do not exist on a
+# real host.  Build packages from the internal tree only.
+if [ -e .SANITIZED ] || grep -q 'return "/work/' pex88/config.py 2>/dev/null; then
+    echo "error: this is the sanitized public tree; build from the internal tree" >&2
+    exit 4
+fi
 DIR=$(basename "$PWD")
 FORCE=""
 STAMP=""

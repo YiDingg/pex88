@@ -6,6 +6,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-python3}"
 
+echo "== tree identity =="
+if [ -e .SANITIZED ] || grep -q 'return "/work/' pex88/config.py 2>/dev/null; then
+    if [ "${PEX88_ALLOW_SANITIZED:-0}" = 1 ]; then
+        echo "sanitized public tree (allowed by PEX88_ALLOW_SANITIZED=1)"
+    else
+        echo "FAIL: sanitized public tree; build packages from the internal tree" >&2
+        exit 1
+    fi
+fi
+
+
 echo "== version consistency =="
 ver_file=$(tr -d '[:space:]' < VERSION)
 ver_py=$("$PY" -c "import pex88; print(pex88.__version__)")
@@ -46,6 +57,26 @@ if docs.is_dir() and built.is_file():
         print("FAIL: docs/*.md changed after web/docs/docs.json; run tools/build_docs.py")
         sys.exit(1)
 print("docs.json is up to date")
+PY
+
+echo "== bump_version.sh embedded python =="
+"$PY" - <<'PY'
+import sys
+text = open("tools/bump_version.sh", encoding="utf-8").read()
+nl = chr(10)
+mark = "<<'PY'" + nl
+start = text.find(mark)
+end = text.find(nl + "PY" + nl, start)
+if start < 0 or end < 0:
+    print("FAIL: embedded PY heredoc not found")
+    sys.exit(1)
+code = text[start + len(mark):end + 1]
+try:
+    compile(code, "bump_version.sh:<python>", "exec")
+except SyntaxError as exc:
+    print("FAIL: embedded python does not compile: %s" % exc)
+    sys.exit(1)
+print("embedded python compiles")
 PY
 
 echo "== line endings =="
