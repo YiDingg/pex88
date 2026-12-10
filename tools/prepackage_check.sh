@@ -49,9 +49,11 @@ print("docs.json is up to date")
 PY
 
 echo "== line endings =="
-if grep -rIl $'\r' --include='*.py' --include='*.sh' --include='*.il' . >/tmp/pex88_crlf.$$; then
+# Git Bash grep opens files in text mode and never sees the CR, so use file(1).
+find . -type f \( -name '*.py' -o -name '*.sh' -o -name '*.il' \)     -not -path './.git/*' -exec file {} + >/tmp/pex88_crlf.$$ 2>/dev/null
+if grep -q 'CRLF' /tmp/pex88_crlf.$$; then
     echo "CRLF found in:"
-    cat /tmp/pex88_crlf.$$
+    grep 'CRLF' /tmp/pex88_crlf.$$ | sed 's/,.*//'
     rm -f /tmp/pex88_crlf.$$
     exit 1
 fi

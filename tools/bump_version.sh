@@ -66,7 +66,9 @@ for rel_path, pattern, repl in jobs:
     if n != 1:
         failed.append("%s: pattern not found (%s)" % (rel_path, pattern))
         continue
-    p.write_text(new, encoding="utf-8")
+    with open(p, "w", encoding="utf-8", newline="
+") as fh:
+        fh.write(new)
 
 # Verify the result rather than trusting the substitutions.
 checks = {
