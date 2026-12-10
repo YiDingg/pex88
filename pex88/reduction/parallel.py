@@ -166,12 +166,9 @@ def _package_root():
     return str(Path(__file__).resolve().parents[2])
 
 
-def build_parallel(source, ground, options, processes, progress=None):
-    """Run the per-net reduction in a clean child; return the worker payload."""
-    workdir = tempfile.mkdtemp(prefix="pex88-plan-")
-    request_path = Path(workdir) / "request.json"
-    result_path = Path(workdir) / "result.pkl"
-    request = {
+def request_payload(source, ground, options, processes, result_path):
+    """Build the child request; every option the child honours must be listed."""
+    return {
         "source": str(source),
         "ground": ground,
         "result": str(result_path),
@@ -182,7 +179,17 @@ def build_parallel(source, ground, options, processes, progress=None):
         "algorithm": options.get("algorithm") or "auto",
         "ground_mode": options.get("ground_mode") or "rc",
         "technology": options.get("technology") or "",
+        "negative_policy": options.get("negative_policy") or "skip",
+        "ticer_degree": int(options.get("ticer_degree") or 0),
     }
+
+
+def build_parallel(source, ground, options, processes, progress=None):
+    """Run the per-net reduction in a clean child; return the worker payload."""
+    workdir = tempfile.mkdtemp(prefix="pex88-plan-")
+    request_path = Path(workdir) / "request.json"
+    result_path = Path(workdir) / "result.pkl"
+    request = request_payload(source, ground, options, processes, result_path)
     request_path.write_text(json.dumps(request), encoding="utf-8")
     env = dict(os.environ)
     root = _package_root()

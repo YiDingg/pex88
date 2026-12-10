@@ -657,3 +657,18 @@ class PrecisionPresets(unittest.TestCase):
                                    algorithm="ticer_sparse", max_r_error=gate,
                                    negative_policy=policy, ticer_degree=degree)
         self.assertEqual(result.topology, "ticer")
+
+
+class ParallelOptions(unittest.TestCase):
+    def test_child_request_carries_the_precision_switches(self):
+        from pex88.reduction import parallel
+
+        options = {"kcc": 3, "max_nodes": 600, "max_r_error": 0.5,
+                   "algorithm": "auto", "ground_mode": "rc",
+                   "technology": "gf22", "negative_policy": "drop",
+                   "ticer_degree": 6}
+        request = parallel.request_payload("in.dspf", "VSS", options, 4,
+                                           "result.pkl")
+        self.assertEqual(request["negative_policy"], "drop")
+        self.assertEqual(request["ticer_degree"], 6)
+        self.assertEqual(request["max_r_error"], 0.5)
