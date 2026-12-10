@@ -219,7 +219,7 @@ class Access(unittest.TestCase):
         (site / "access.yaml").write_text(
             "default_policy: deny\naccounts: {reader: [t28]}\n", encoding="utf-8")
         empty_config = Path(tempfile.mkdtemp(prefix="pex88-empty-config-"))
-        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": ""}):
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": "", "PEX88_SITE": ""}):
             with mock.patch.object(profile, "CONFIG_DIR", empty_config):
                 with mock.patch.object(profile, "SITE_DIR", site):
                     with self.assertRaisesRegex(ToolError, "access policy unavailable"):
@@ -259,7 +259,7 @@ class Access(unittest.TestCase):
         (site / "access.yaml").write_text(
             "default_policy: deny\naccounts:\n  user2: [gf22]\n",
             encoding="utf-8")
-        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": ""}),                 mock.patch.object(profile, "SITE_DIR", site):
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": "", "PEX88_SITE": ""}),                 mock.patch.object(profile, "SITE_DIR", site):
             policy = profile.load_access()
         self.assertEqual(policy["accounts"]["user2"], ["gf22"])
         self.assertEqual(policy["accounts"]["user1"],
