@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..cdl import parse_subckt
 from ..export import export_lib, new_task_dir, stage_inputs_file
-from .. import lvsopts, paths, profile, temperature
+from .. import log, lvsopts, paths, profile, temperature
 from ..technologies import technology
 from ..util import ToolError, now_iso, read_text, run_cmd, tail_lines, which
 
@@ -252,14 +252,64 @@ def _patch_tsmc_deck(text, cell, fmt, level):
     if count != 1:
         raise ToolError("Deck changed: expected one active PEX NETLIST output")
     text = re.sub(r'^([ \t]*PEX NETLIST SIMPLE\b)', r'//\1', text, flags=re.M)
-    if level == "gate":
-        text, count = re.subn(r'^(LVS RECOGNIZE GATES[ \t]+)NONE[ \t]*$', r'\1ALL', text, count=1, flags=re.M)
-        if count != 1:
-            raise ToolError("Deck has no 'LVS RECOGNIZE GATES NONE' to switch to gate level")
+    # level is handled at extraction time (xcell/hcell black-boxing, -g on -fmt);
+    # LVS RECOGNIZE GATES belongs to LVS comparison and must stay untouched.
     return text
 
 
-def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=None):
+def _list_entry(raw):
+    raw = raw.split("#", 1)[0].split("//", 1)[0].strip()
+    return raw
+
+
+def _merge_into(dst, extras):
+    """Put extra lists in front of the existing file, de-duplicated."""
+    seen, out = set(), []
+    for src in [Path(p) for p in extras] + [Path(dst)]:
+        if not src.is_file():
+            raise ToolError("xcell/hcell list not found: %s" % src)
+        for raw in src.read_text(encoding="utf-8", errors="replace").splitlines():
+            item = _list_entry(raw)
+            if item and item not in seen:
+                seen.add(item)
+                out.append(item)
+    Path(dst).write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def _xcell_hits(cdl_text, xcell_text):
+    """{model: instance count} for CDL X instances listed in the xcell file."""
+    import fnmatch
+
+    patterns = []
+    for raw in xcell_text.splitlines():
+        item = _list_entry(raw)
+        if item:
+            patterns.append(item.split()[-1])
+    if not patterns:
+        return {}
+    hits = {}
+    for raw in cdl_text.splitlines():
+        line = raw.strip()
+        if not line or line[:1] in ("*", ".") or line[:1].lower() != "x":
+            continue
+        tokens = line.split()
+        if len(tokens) < 2:
+            continue
+        # CDL: Xname node... model param=value ... -> model sits right before
+        # the first key=value token; with no parameters it is the last token.
+        model = tokens[-1]
+        for idx, token in enumerate(tokens[1:], 1):
+            if "=" in token:
+                model = tokens[idx - 1]
+                break
+        for pat in patterns:
+            if fnmatch.fnmatch(model.lower(), pat.lower()):
+                hits[model] = hits.get(model, 0) + 1
+                break
+    return hits
+
+def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=None,
+                 xcell=None, hcell=None):
     settings = tech["settings"]
     deck = Path(settings["deck"])
     if not deck.is_file():
@@ -300,6 +350,10 @@ def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=
             shutil.copytree(dfm, Path(task) / "DFM")
     for entry in ("source.added", "xcell"):
         _copy(pdk / entry, task_pdk / entry)
+    if level == "gate" and xcell:
+        _merge_into(task_pdk / "xcell", [xcell])
+    if level == "gate" and hcell:
+        _copy(Path(hcell), task_pdk / "hcell")
     _include_source_added(task / "in" / ("%s.cdl" % cell), task_pdk / "source.added")
     if family == "t28":
         for entry in ("xrc_mapping", "BA_mapping"):
@@ -367,14 +421,28 @@ def _lvs_source_detail(task):
     return "; ".join(errors[:6])
 
 
-def _run_tsmc(task, cfg, update, family, threads, fmt, level):
+def _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=None):
     _stage(update, task, "lvs", 15)
     lvs_deck = Path(task) / "decks" / "lvs.deck"
     pex_deck = Path(task) / "decks" / "pex.deck"
     xcell = Path(task) / "pdk" / "xcell"
+    hcell_path = Path(task) / "pdk" / "hcell"
+    gate = level == "gate"
+
+    # LVS keeps the v0.8.8 command line: -xcell is always passed.
+    lvs_lists = ["-xcell", str(xcell)] if xcell.is_file() else []
+    if gate and hcell and hcell_path.is_file():
+        lvs_lists += ["-hcell", str(hcell_path)]
+
+    # Extraction: only gate level black-boxes the listed devices.  Calibre
+    # rejects -hcell on -fmt, so -fmt gets -xcell and the -g switch only.
+    ext_xcell = ["-xcell", str(xcell)] if (gate and xcell.is_file()) else []
+    ext_hcell = ["-hcell", str(hcell_path)] if (gate and hcell and hcell_path.is_file()) else []
+    gate_fmt = ["-g"] if gate else []
+
     try:
-        _run([profile.tool_command(cfg, "calibre"), "-lvs", "-hier", "-turbo", str(threads),
-              "-xcell", str(xcell), str(lvs_deck)], task, cfg, update)
+        _run([profile.tool_command(cfg, "calibre"), "-lvs", "-hier", "-turbo", str(threads)]
+             + lvs_lists + [str(lvs_deck)], task, cfg, update)
     except ToolError as exc:
         detail = _lvs_source_detail(task)
         if detail:
@@ -388,16 +456,19 @@ def _run_tsmc(task, cfg, update, family, threads, fmt, level):
 
     family_flag = "-xrc" if family == "t28" else "-xact"
     _stage(update, task, "phdb", 45)
-    _run([profile.tool_command(cfg, "calibre"), family_flag, "-phdb", str(pex_deck)], task, cfg, update)
+    _run([profile.tool_command(cfg, "calibre"), family_flag, "-phdb"] + ext_xcell + ext_hcell
+         + [str(pex_deck)], task, cfg, update)
     if family == "t28":
         _stage(update, task, "pdb", 55)
-        _run([profile.tool_command(cfg, "calibre"), family_flag, "-pdb", "-rcc", str(pex_deck)], task, cfg, update)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-pdb", "-rcc"] + ext_xcell
+             + [str(pex_deck)], task, cfg, update)
         _stage(update, task, "format", 75)
-        _run([profile.tool_command(cfg, "calibre"), family_flag, "-fmt", "-rcc", str(pex_deck)], task, cfg, update)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-fmt", "-rcc"] + gate_fmt + ext_xcell
+             + [str(pex_deck)], task, cfg, update)
     else:
         _stage(update, task, "extract", 60)
-        _run([profile.tool_command(cfg, "calibre"), family_flag, "-rcc", "-turbo", str(threads), str(pex_deck)],
-             task, cfg, update)
+        _run([profile.tool_command(cfg, "calibre"), family_flag, "-rcc", "-turbo", str(threads)]
+             + gate_fmt + ext_xcell + [str(pex_deck)], task, cfg, update)
 
 
 def _apply_filters(deck, filters):
@@ -520,8 +591,29 @@ def run(job, cfg, update, tech_id):
         _run_gf22(task, cfg, update, tech, cell, threads, fmt, level,
                   corner, temp, spec.get("lvs_filter"), lvs)
     else:
-        _stage_tsmc(task, tech, cell, fmt, level, family, temp, corner, lvs)
-        _run_tsmc(task, cfg, update, family, threads, fmt, level)
+        xcell, hcell = spec.get("xcell"), spec.get("hcell")
+        _stage_tsmc(task, tech, cell, fmt, level, family, temp, corner, lvs,
+                    xcell=xcell, hcell=hcell)
+        warnings = []
+        if level != "gate" and family == "t28":
+            listed = Path(task) / "pdk" / "xcell"
+            cdl_text = listed_text = ""
+            if listed.is_file():
+                try:
+                    cdl_text = cdl.read_text(encoding="utf-8", errors="replace")
+                    listed_text = listed.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    cdl_text = listed_text = ""
+            if cdl_text and listed_text:
+                hits = _xcell_hits(cdl_text, listed_text)
+                if hits:
+                    msg = ("transistor-level extraction keeps xcell-listed devices as "
+                           "compact models while their layout is extracted again: %s"
+                           % ", ".join("%s x%d" % (k, v) for k, v in sorted(hits.items())))
+                    log.warn(msg)
+                    _log(task, "WARNING: " + msg)
+                    warnings.append(msg)
+        _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=hcell)
 
     _, ext = _netlist_format(fmt)
     # Site settings can declare verified aliases for a specific corner/format.
@@ -534,8 +626,11 @@ def run(job, cfg, update, tech_id):
                              suffixes=corner_aliases.get(fmt, ()), corner=corner)
     _tidy_lvs(task)
     report = paths.lvs_report(task, cell)
+    outputs = {"netlist": str(output), "format": fmt, "level": level,
+               "report": str(report) if report.is_file() else ""}
+    if warnings:
+        outputs["warnings"] = warnings
     update(stage_status="done", stage_finished=now_iso(), progress=100,
-           outputs={"netlist": str(output), "format": fmt, "level": level,
-                    "report": str(report) if report.is_file() else ""})
+           outputs=outputs)
     _log(task, "Extraction complete: %s (%d bytes, %s/%s)" %
          (output, output.stat().st_size, fmt, level))

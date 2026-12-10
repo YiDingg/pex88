@@ -1142,6 +1142,8 @@ class Handler(BaseHTTPRequestHandler):
             "task_dir": (body.get("task_dir") or "").strip(),
             "power_nets": (body.get("power_nets") or "").strip(),
             "lvs_filter": body.get("lvs_filter") or [],
+            "xcell": (body.get("xcell") or "").strip(),
+            "hcell": (body.get("hcell") or "").strip(),
             "corner": body.get("corner"),
             "temp": body.get("temp"),
             "threads": body.get("threads"),
