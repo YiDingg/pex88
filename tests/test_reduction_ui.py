@@ -98,10 +98,10 @@ class ReductionDialogUi(unittest.TestCase):
         js = (WEB / "reduction.js").read_text(encoding="utf-8")
         self.assertIn('showOkModal("Schematic with RC created"', js)
 
-    def test_post_view_prefill_labels_gf45_level(self):
+    def test_post_view_prefill_labels_every_level(self):
         js = (WEB / "app-jobs.js").read_text(encoding="utf-8")
         self.assertNotIn('tech !== "gf45"', js)
-        self.assertIn('if (tech === "gf45" && !level) level = "transistor";', js)
+        self.assertIn('let level = spec.level || "transistor";', js)
 
 
 if __name__ == "__main__":

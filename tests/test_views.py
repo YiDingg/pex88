@@ -25,6 +25,9 @@ class Naming(unittest.TestCase):
     def test_calibre_keeps_level_and_corner(self):
         self.assertEqual(views.default_view_name("t28", "dspf", "transistor", "nominal", 27),
                          "pex88_dspf_tran_nominal_p27C")
+        # Old specs without a level must still carry the tag.
+        self.assertEqual(views.default_view_name("t28", "dspf", None, "nominal", 27),
+                         "pex88_dspf_tran_nominal_p27C")
         self.assertEqual(views.default_view_name("t12", "spectre", "gate", "cworst", 80),
                          "pex88_spectre_gate_cworst_p80C")
         self.assertEqual(views.default_view_name("t12", "calibreview", "gate", "typical", None),

@@ -1,10 +1,11 @@
 """Create post-sim views in a Virtuoso library from a finished PEX job.
 
-View names follow ``pex88_<viewType>[_<level>]_<corner>_p<temp>C``:
+View names follow ``pex88_<viewType>_<level>_<corner>_p<temp>C``:
 
-* GF45 has no level:  ``pex88_dspf_nominal_p27C``
-* Calibre technologies keep the level before the corner:
-  ``pex88_dspf_tran_nominal_p27C``, ``pex88_calibre_gate_nominal_p27C``
+* Every technology labels the level.  GF45 has a single level
+  (transistor, written ``tran``): ``pex88_dspf_tran_nominal_p27C``.
+* Calibre technologies use the same layout:
+  ``pex88_dspf_tran_nominal_p27C``, ``pex88_calibre_gate_nominal_p27C``.
 
 DSPF and SPECTRE views are Virtuoso *text* views: a directory holding the
 extracted netlist plus a ``master.tag`` that points at it.  CALIBREVIEW is a
@@ -86,8 +87,9 @@ def default_view_name(tech_id, fmt, level=None, corner=None, temp=27, caps=None)
     Calibre technologies, and older GF45 specs without a level default to it.
     """
     parts = ["pex88", VIEW_TYPES.get(fmt, fmt)]
-    caps = caps if caps is not None else (_BUILTIN_CAPS.get(tech_id) or {})
-    if not caps.get("has_level", True) and not level:
+    # Every technology writes its level tag; all four default to transistor,
+    # so an old spec without a level still gets the "tran" tag.
+    if not level:
         level = "transistor"
     tag = LEVEL_TAGS.get(level or "")
     if tag:

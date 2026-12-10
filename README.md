@@ -207,7 +207,8 @@ pex88_<viewType>[_<level>][_<corner>][_<temp>C]
 `<temp>` is `p27` for +27 °C and `n27` for -27 °C; the sign letter is part of
 the temperature, not a separate field.
 
-- GF45 (StarRC) has no level: `pex88_dspf_typical_p27C`.
+- All four technologies label the level. GF45 has a single level
+  (transistor, written `tran`): `pex88_dspf_tran_nominal_p27C`.
 - T28 / T12 / GF22 keep the level before the corner:
   `pex88_dspf_tran_nominal_p27C`, `pex88_spectre_gate_cworst_p27C`,
   `pex88_calibre_gate_nominal_p27C`. The corner is in every name so a

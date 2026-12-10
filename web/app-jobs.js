@@ -350,10 +350,9 @@ function defaultViewName(spec) {
   const tech = spec.technology || "gf45";
   const fmt = spec.format || "dspf";
   const parts = ["pex88", VIEW_TYPE_TAGS[fmt] || fmt];
-  // Every technology labels its level, GF45 included (its single level is
-  // transistor, so an old spec without one still gets the "tran" tag).
-  let level = spec.level;
-  if (tech === "gf45" && !level) level = "transistor";
+  // Every technology labels its level (all four default to transistor), so an
+  // old spec without one still gets the "tran" tag.
+  let level = spec.level || "transistor";
   const tag = LEVEL_TAGS[level || ""];
   if (tag) parts.push(tag);
   parts.push(String(spec.corner || "nominal").replace(/[^A-Za-z0-9_]/g, "_"));
