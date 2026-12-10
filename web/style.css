@@ -513,6 +513,18 @@ button { font-family: inherit; }
   text-decoration: none;
 }
 .docs-btn:hover { background: rgba(255,255,255,.12); }
+.mem-pill {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #c9d8e4;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  white-space: nowrap;
+}
+.mem-pill.mem-warn { color: #ffd48a; background: rgba(255,180,60,.16); }
+.mem-pill.mem-high { color: #ffb3ad; background: rgba(255,90,80,.22); }
+.restart-btn:disabled { opacity: .55; cursor: default; }
 body.docs-open { overflow: hidden; }
 
 .docs-modal { position: fixed; inset: 0; z-index: 1300; display: flex; }

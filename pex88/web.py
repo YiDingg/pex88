@@ -56,6 +56,18 @@ def _size_text(n):
     return "%d B" % n
 
 
+def _proc_rss_mb(pid):
+    """Resident set size of one process in MiB, or None when /proc is absent."""
+    try:
+        with open("/proc/%d/status" % int(pid), encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def _user_display(sockdir="/tmp/.X11-unix"):
     """Return the user's local X display (:N) when DISPLAY is unset.
 
@@ -726,6 +738,17 @@ class Handler(BaseHTTPRequestHandler):
             entries.sort(key=lambda item: (not item["dir"], item["name"].lower()))
             parent = str(target.parent) if target.parent != target else ""
             return self._send(200, {"path": str(target), "parent": parent, "entries": entries})
+        if path == "/api/memory":
+            jobs = self.mgr.list()
+            return self._send(200, {
+                "rss_mb": _proc_rss_mb(os.getpid()),
+                "pid": os.getpid(),
+                "running_jobs": sum(1 for job in jobs
+                                    if job.get("status") == "running"),
+                "queued_jobs": sum(1 for job in jobs
+                                   if job.get("status") in ("queued", "pending")),
+                "version": __version__,
+            })
         if path == "/api/config":
             kb_data, kb_path = kb.load_kb(self.cfg)
             return self._send(200, {
@@ -796,6 +819,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
     _POST_ROUTES = {
+        "/api/restart": "_post_restart",
         "/api/prefs": "_post_prefs",
         "/api/lvs": "_post_lvs",
         "/api/detect": "_post_detect",
@@ -849,6 +873,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         except Exception as e:
             return self._send(500, {"error": str(e)})
+
+    def _post_restart(self, body):
+        """Restart this account's web service from the page.
+
+        The CLI does the work (`pex88 restart`: SIGTERM the pid in web.pid,
+        start again, probe /api/config).  A short sleep keeps this response on
+        the wire before our own process is signalled; extraction subprocesses
+        are not children of the web server and keep running.
+        """
+        jobs = self.mgr.list()
+        running = sum(1 for job in jobs if job.get("status") == "running")
+        queued = sum(1 for job in jobs if job.get("status") in ("queued", "pending"))
+        exe = TOOL_ROOT / "bin" / "pex88"
+        if not exe.is_file():
+            return self._send(500, {"error": "launcher not found: %s" % exe})
+        subprocess.Popen(
+            ["/bin/sh", "-c", 'sleep 1; exec "$0" restart', str(exe)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+            env=os.environ.copy())
+        return self._send(200, {"ok": True, "running_jobs": running,
+                                "queued_jobs": queued})
 
     def _post_prefs(self, body):
         tech_id = (body.get("technology") or DEFAULT_TECHNOLOGY).strip()

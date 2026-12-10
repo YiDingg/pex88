@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.8.7 (2026-12-10)
+
+顶栏运维入口与发版整理:
+
+- 顶栏新增内存占用 pill，每 5 s 刷新一次服务进程的 RSS (`GET /api/memory`)，
+  超过 800 MB 转黄、1600 MB 转红，悬停显示 pid 与运行/排队任务数。
+- 顶栏新增 Restart 按钮 (Docs 左侧): 确认后 `POST /api/restart` 调
+  `pex88 restart` 重启本账号 Web 服务；有任务在跑或排队时提示数量，
+  提参子进程不是 Web 进程的子进程，重启不影响它们继续跑完；页面在服务
+  恢复后自动刷新，30 s 未恢复给出提示。
+- 带上 v0.8.6 标签之后的改动: `pex88 compare` 列出全部未匹配网、
+  `tools/shoot_ui.py` (截图并按替换表脱敏)、`tools/deploy.sh` 清理历史
+  `deploy_root_*.sh`。
+- 修 `tools/bump_version.sh`: `newline="\n"` 的转义此前被写成真实换行，
+  脚本一执行就语法错误。
+
 ## v0.8.6 (2026-12-10)
 
 展示口径与文档:

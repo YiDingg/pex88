@@ -30,6 +30,7 @@ Missing or stale tokens return `401` with
 | `/api/reduction/<id>/plans/<file>` | Metadata of one cached plan (no per-net records) |
 | `/api/browse?path=...` | Directory listing for the file picker |
 | `/api/infer-tech?lib=...&cdslib=...` | Technology inference |
+| `/api/memory` | Web service RSS (MiB), pid, running and queued job counts |
 
 ## 3. POST endpoints
 
@@ -50,6 +51,7 @@ Missing or stale tokens return `401` with
 | `/api/jobs/<id>/open-folder` | Open the task directory on the desktop |
 | `/api/jobs/<id>/create-view` | Create a post-sim view |
 | `/api/jobs/<id>/check-view` | Check a post-sim view name |
+| `/api/restart` | Restart this account's web service (`pex88 restart`); returns the running/queued counts |
 
 ## 4. Example
 

@@ -287,6 +287,8 @@ function bind() {
     }
   });
   $("docs-btn").addEventListener("click", () => openDocs(""));
+  const restartBtn = $("restart-btn");
+  if (restartBtn) restartBtn.addEventListener("click", restartService);
   const docsLangBtn = document.getElementById("docs-lang");
   if (docsLangBtn) {
     docsLangBtn.addEventListener("click", () => {
@@ -449,6 +451,8 @@ async function init() {
     }, active ? 2000 : 5000);
   };
   scheduleRefresh();
+  refreshMemory();
+  setInterval(refreshMemory, 5000);
   setInterval(tickElapsed, 1000);
   setInterval(() => pollLog(false), 1000);
 }

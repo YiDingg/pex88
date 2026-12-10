@@ -107,6 +107,63 @@ function stageLabel(s) {
   return { queued: "Queued", prepare: "Prepare", lvs: "LVS", query: "Query", starrc: "StarRC", template: "Post-layout template" }[s] || s;
 }
 
+async function refreshMemory() {
+  const pill = $("mem-pill");
+  if (!pill) return null;
+  try {
+    const m = await api("/api/memory");
+    if (m.rss_mb == null) { pill.textContent = "MEM –"; return m; }
+    pill.textContent = "MEM " + Math.round(m.rss_mb) + " MB";
+    pill.classList.toggle("mem-warn", m.rss_mb >= 800 && m.rss_mb < 1600);
+    pill.classList.toggle("mem-high", m.rss_mb >= 1600);
+    pill.title = "Web service RSS " + m.rss_mb + " MB · pid " + m.pid +
+      " · " + m.running_jobs + " running, " + m.queued_jobs + " queued";
+    return m;
+  } catch (e) {
+    pill.textContent = "MEM ?";
+    return null;
+  }
+}
+
+async function restartService() {
+  const btn = $("restart-btn");
+  const info = await refreshMemory();
+  const busy = info ? (info.running_jobs || 0) + (info.queued_jobs || 0) : 0;
+  const msg = busy
+    ? busy + " task(s) are running or queued. Extraction subprocesses keep " +
+      "running; this page reloads when the service is back.\n\nRestart PEX88?"
+    : "Restart the PEX88 web service? This page reloads when it is back.";
+  if (!window.confirm(msg)) return;
+  btn.disabled = true;
+  btn.textContent = "Restarting…";
+  try {
+    await api("/api/restart", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Restart";
+    setMsg("Restart failed: " + e.message, "error");
+    return;
+  }
+  const started = Date.now();
+  const timer = setInterval(async () => {
+    if (Date.now() - started > 30000) {
+      clearInterval(timer);
+      btn.disabled = false;
+      btn.textContent = "Restart";
+      setMsg("Service did not come back within 30 s; check ~/.pex88/logs/web.log", "error");
+      return;
+    }
+    try {
+      await api("/api/config");
+      clearInterval(timer);
+      location.reload();
+    } catch (e) { /* still down */ }
+  }, 2000);
+}
+
 async function loadConfig() {
   state.config = await api("/api/config");
   const pill = $("server-pill");
