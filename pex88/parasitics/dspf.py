@@ -116,6 +116,7 @@ def parse(path, max_bytes=MAX_BYTES):
                     if value:
                         try:
                             current.total_c = parse_value(value)
+                            current.total_c_declared = True
                         except ValueError as exc:
                             _warn(warnings, "Bad net capacitance on %s: %s" % (name, exc))
                     continue
@@ -149,9 +150,10 @@ def parse(path, max_bytes=MAX_BYTES):
                 if tag == "CAP":
                     if current is not None:
                         fields = _tokens(rest)
-                        if len(fields) >= 3:
-                            name = fields[0]
-                            _add_cap(current, name, fields[1:], warnings)
+                        if fields:
+                            _add_cap(current, fields[0], fields[1:], warnings)
+                        else:
+                            _warn(warnings, "Ignored capacitor record at line %d" % line_count)
                     continue
                 if tag == "RES":
                     if current is not None:

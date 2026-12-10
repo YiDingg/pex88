@@ -7,26 +7,20 @@ Ordinary users only need `pex88 restart` and `pex88 url`.
 
 ```text
 /opt/pex88/
-├── current -> v0.6.34
-├── v0.6.33/            previous version, kept for rollback
-├── v0.6.34/            installed version
+├── current -> v0.9.0
+├── v0.8.9/            previous version, kept for rollback
+├── v0.9.0/            installed version
 └── pex88_kb/           shared problem library
 ```
 
 Version directories are `root:root`, read-only for users. The shared problem
-library is writable by `user1` and `user2`.
+library has a writable inbox for authorized accounts.
 
 ## 2. ACL
 
-```bash
-chmod -R u=rwX,g=rX,o= /opt/pex88
-setfacl -R  -m u:user1:rX,u:user2:rX /opt/pex88
-setfacl -R -d -m u:user1:rX,u:user2:rX /opt/pex88
-setfacl -R  -m u:user1:rwX,u:user2:rwX /opt/pex88/pex88_kb
-chmod 1770 /opt/pex88/pex88_kb/inbox
-```
+Deployment reads named `admins` and nonempty `accounts` grants, applies read access to the new release and site files, and checks the version and launcher as each account. Of the shared KB directories, only `inbox/` receives write grants. Review old releases and existing ACLs separately when revoking access.
 
-Do not use a Unix group for access; the ACL is the source of truth.
+Web Restart and `pex88 restart` use the running service’s queue guard. Queued, running, cancelling and finalizing extraction jobs and active automatic plans block restart. For the first upgrade from a service without this capability, stop the old service after its jobs finish, then start the new version with `pex88 restart`.
 
 ## 3. Account setup
 
@@ -106,8 +100,8 @@ a plain copy taken **before** the write, so it always holds the previous value:
 | `kb/...` | the shared problem library |
 | `site/...` | `site/access.yaml` |
 
-Writes through `atomic_write_json()` are snapshotted automatically; the token
-and the legacy-key migration call the same helper directly. Identical content
+Writes through `atomic_write_json()` are snapshotted automatically. Token
+writes call the same helper directly. Identical content
 is skipped, so a repeated save costs nothing.
 
 ```bash
@@ -115,7 +109,7 @@ pex88 backup status                      # objects, counts, size, latest stamp
 pex88 backup list --key config.json      # every snapshot of one object
 pex88 backup snapshot --all --reason manual
 pex88 backup snapshot --site --reason policy-edit   # before editing access.yaml
-pex88 backup restore --key config.json --stamp 20261210-031000
+pex88 backup restore --key config.json --stamp 20261210-031000-0001
 pex88 backup prune --days 360
 ```
 
@@ -143,6 +137,8 @@ A restore keeps the version it overwrites (`before-restore`), so a restore of
 the wrong stamp is itself reversible. Job metadata, task directories, OA views
 and caches are out of scope: they are regenerable or too large to copy on
 every write.
+
+Administrators install daily jobs with `tools/install_backup_cron.sh` and weekly exports with `tools/install_offsite_export.sh`. The full heartbeat includes successfully covered keys even when copies are unchanged; `--site` does not refresh it. Restore accepts only registered regular objects, preserves the current version, then replaces it atomically. Offsite exports require passing per-account heartbeat, shared-root and archive membership checks; verify on the intended host.
 
 ## 9. Host and technology profiles
 

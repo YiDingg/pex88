@@ -1,8 +1,13 @@
 """Shared utilities: timestamps, command execution, logs, JSON I/O."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+import errno
 import gzip
 import json
 import os
+import queue
 import re
 import shutil
 import signal
@@ -129,69 +134,219 @@ def tail_file(path, offset=0, max_bytes=200000):
     return data.decode("utf-8", errors="replace"), offset + len(data)
 
 
+class CommandCleanupError(ToolError):
+    """The command could not confirm termination of its process group."""
+
+
+_command_context = ContextVar("pex88_command_context", default=None)
+
+
+@contextmanager
+def command_context(cancelled, update):
+    token = _command_context.set((cancelled, update))
+    try:
+        yield
+    finally:
+        _command_context.reset(token)
+
+
+def check_cancelled():
+    context = _command_context.get()
+    if context and context[0].is_set():
+        raise ToolError("Job cancelled")
+
+
+def try_file_lock(path):
+    """Return an open, non-inheritable lock handle, or None when held.
+
+    Keep lock files in place: unlinking one would allow two holders to lock
+    different inodes for the same path. Closing the handle releases the lock.
+    """
+    handle = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        handle.close()
+        if exc.errno in (errno.EACCES, errno.EAGAIN):
+            return None
+        raise
+    return handle
+
+
+def _group_running(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    # On Linux, killed grandchildren can remain as zombies until their
+    # reaper runs. They cannot execute and must not hold up cancellation.
+    procfs = Path("/proc")
+    if not (procfs / "self" / "stat").is_file():
+        return True
+    for entry in procfs.iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            fields = (entry / "stat").read_bytes().rsplit(b")", 1)[1].split()
+            group = int(fields[2])
+        except (FileNotFoundError, ProcessLookupError, IndexError, ValueError):
+            continue
+        except PermissionError:
+            # Sessions spawned here run as this user. Restricted entries
+            # for other users need not be inspected.
+            continue
+        if group == pgid and fields[0] not in (b"Z", b"X"):
+            return True
+    return False
+
+
+def _stop_command(proc):
+    if os.name != "posix":
+        # The extraction service runs on Linux. On Windows only the direct
+        # child is managed by Popen.
+        proc.kill()
+        return
+    if not (Path("/proc") / "self" / "stat").is_file():
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=2)
+        if _group_running(proc.pid):
+            raise CommandCleanupError("Command process group %s did not exit" % proc.pid)
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            return
+        deadline = time.monotonic() + 1
+        while _group_running(proc.pid):
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        else:
+            return
+    raise CommandCleanupError("Command process group %s did not exit" % proc.pid)
+
+
 def run_cmd(cmd, cwd, log_path, env=None, timeout=None, on_line=None, echo=True, stdin_path=None, on_pid=None):
     """Run a command and stream its log. Return (rc, output_text)."""
+    check_cancelled()
+    context = _command_context.get()
+    timeout_sec = float(timeout) if timeout else None
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     full_env = dict(os.environ)
     if env:
         full_env.update({k: str(v) for k, v in env.items() if v is not None})
 
-    header = "\n$ %s\n" % " ".join(cmd)
     output_parts = []
     stdin_f = open(stdin_path, "r", encoding="utf-8") if stdin_path else None
     try:
         with open(log_path, "a", encoding="utf-8", errors="replace") as logf:
-            logf.write(header)
+            logf.write("\n$ %s\n" % " ".join(cmd))
             logf.flush()
+            check_cancelled()
             try:
                 proc = subprocess.Popen(
-                    cmd,
-                    cwd=str(cwd),
-                    env=full_env,
-                    stdin=stdin_f,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    bufsize=1,
-                    universal_newlines=True,
+                    cmd, cwd=str(cwd), env=full_env, stdin=stdin_f,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, bufsize=1, start_new_session=os.name == "posix",
                 )
             except FileNotFoundError:
                 raise ToolError("Command not found: %s" % cmd[0])
-            if on_pid:
-                try:
-                    on_pid(proc.pid)
-                except Exception:
-                    pass
 
-            timer = None
-            if timeout:
-                def _kill():
+            lines = queue.SimpleQueue()
+
+            def read_output():
+                try:
+                    with proc.stdout:
+                        for line in proc.stdout:
+                            lines.put(line.rstrip("\n"))
+                except Exception as exc:
+                    lines.put(exc)
+                finally:
+                    lines.put(None)
+
+            reader = threading.Thread(target=read_output, daemon=True)
+            deadline = time.monotonic() + timeout_sec if timeout_sec is not None else None
+
+            def check_running():
+                check_cancelled()
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise ToolError("Command timed out: %s" % " ".join(cmd),
+                                    "\n".join(output_parts[-80:]))
+
+            def wait_for_exit():
+                if hasattr(os, "waitid") and Path("/proc/self/stat").is_file():
+                    # Observe exit without reaping the session leader. Its PID
+                    # remains reserved until any same-group descendants exit.
+                    while True:
+                        check_running()
+                        exited = os.waitid(os.P_PID, proc.pid,
+                                           os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                        if exited and not _group_running(proc.pid):
+                            return proc.wait()
+                        time.sleep(0.05)
+                while True:
+                    check_running()
                     try:
-                        proc.kill()
-                    except Exception:
-                        pass
-                timer = threading.Timer(float(timeout), _kill)
-                timer.daemon = True
-                timer.start()
+                        return proc.wait(timeout=0.1)
+                    except subprocess.TimeoutExpired:
+                        continue
 
             try:
-                if proc.stdout is not None:
-                    for line in proc.stdout:
-                        line = line.rstrip("\n")
-                        output_parts.append(line)
-                        if echo:
-                            logf.write(line + "\n")
-                            logf.flush()
-                        if on_line:
-                            try:
-                                on_line(line)
-                            except Exception:
-                                pass
-                rc = proc.wait()
+                if context:
+                    context[1](cmd_pid=proc.pid)
+                if on_pid:
+                    try:
+                        on_pid(proc.pid)
+                    except Exception:
+                        pass
+                reader.start()
+                while True:
+                    check_running()
+                    try:
+                        line = lines.get(timeout=0.1)
+                    except queue.Empty:
+                        continue
+                    if line is None:
+                        break
+                    if isinstance(line, Exception):
+                        raise line
+                    output_parts.append(line)
+                    if echo:
+                        logf.write(line + "\n")
+                        logf.flush()
+                    if on_line:
+                        try:
+                            on_line(line)
+                        except Exception:
+                            pass
+                rc = wait_for_exit()
+            except BaseException:
+                try:
+                    try:
+                        _stop_command(proc)
+                    finally:
+                        # Reap the direct child even when group cleanup fails.
+                        proc.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise CommandCleanupError("Command termination could not be confirmed: %s" % exc) from exc
+                raise
             finally:
-                if timer:
-                    timer.cancel()
+                if reader.ident is None:
+                    proc.stdout.close()
+                else:
+                    reader.join(timeout=0.2)
+                if context:
+                    context[1](cmd_pid=None)
     finally:
         if stdin_f:
             stdin_f.close()

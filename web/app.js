@@ -1,6 +1,21 @@
 /* PEX88 page bootstrap: URL prefill, bindings, docs and init. */
+const urlParams = new URLSearchParams(location.search);
+const authReady = (async () => {
+  try {
+    const current = await fetch("/api/memory", { cache: "no-store" });
+    if (current.ok) return true;
+    if (current.status !== 401) return false;
+    const token = window.prompt("Enter the PEX88 access token:") || "";
+    if (!token) return false;
+    const res = await fetch("/api/auth", { method: "POST",
+      headers: { "X-PEX88-Token": token }, credentials: "same-origin" });
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+})();
 async function prefillFromUrl() {
-  const q = new URLSearchParams(location.search);
+  const q = urlParams;
   const prefillKeys = ["cell", "gds", "cdl", "lib", "cdslib", "task_dir"];
   const hasPrefill = prefillKeys.some((key) => (q.get(key) || "").trim());
   if (hasPrefill) state.prefillGuard = true;
@@ -15,8 +30,6 @@ async function prefillFromUrl() {
     if (lib || cdslib) {
       let url = "/api/infer-tech?lib=" + encodeURIComponent(lib) +
                 "&cdslib=" + encodeURIComponent(cdslib);
-      const token = q.get("token");
-      if (token) url += "&token=" + encodeURIComponent(token);
       try {
         const inferred = await api(url);
         if (ids.includes(inferred.technology)) tech = inferred.technology;
@@ -438,6 +451,10 @@ function closeDocs() {
 
 async function init() {
   bind();
+  if (!(await authReady)) {
+    setMsg("Authentication failed. Reload and provide a valid token.", "error");
+    return;
+  }
   if (docIdFromParam()) openDocs("");
   try { await loadConfig(); } catch (e) { setMsg("Failed to load configuration: " + e.message, "error"); }
   await prefillFromUrl();

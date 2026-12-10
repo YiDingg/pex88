@@ -46,7 +46,7 @@ Calibre DSPF. Energy is the integral of the VDD current over one clock period
 
 ## 3. Baselines
 
-![Baseline comparison](/docs/assets/fig6_baselines.png)
+Baseline comparison (figure omitted from public build)
 
 Figure 1. Pre-layout, full post-layout and the best/worst of the 60 reduced views. INV_x2 uses delay (ps) and energy per cycle (fJ); the Counter uses tCQ (ps) and energy per cycle (pJ).
 
@@ -67,7 +67,7 @@ because its 4 fF load dominates.
 
 ## 4. Counter: delay and energy
 
-![Counter tCQ](/docs/assets/fig1_counter_tcq.png)
+Counter tCQ (figure omitted from public build)
 
 Figure 2. Counter tCQ (ps) for every algorithm, ground mode and K. Each cell is one independent simulation; the full DSPF baseline is 21.65 ps, the CDL pre-layout 9.71 ps.
 
@@ -89,7 +89,7 @@ Figure 2. Counter tCQ (ps) for every algorithm, ground mode and K. Each cell is 
 | ticer_sparse / rc_sparse | 20.21 | 20.21 | 21.03 | 20.62 |
 | ticer_sparse / ideal | 18.52 | 18.52 | 19.22 | 18.83 |
 
-![Counter energy](/docs/assets/fig2_counter_energy.png)
+Counter energy (figure omitted from public build)
 
 Figure 3. Counter energy per clock cycle (pJ) for the same matrix.
 
@@ -126,11 +126,11 @@ Three observations:
 
 ## 5. Counter: maximum clock frequency
 
-![Counter Fmax](/docs/assets/fig5_counter_fmax.png)
+Counter Fmax (figure omitted from public build)
 
 Figure 4. Counter maximum clock frequency, coarse sweep (2 ns to 50 ps, 62.5 ps grid). The CDL pre-layout still divides correctly at 50 ps (>= 20 GHz, the sweep ceiling); the full DSPF and all 60 reduced views pass at 62.5 ps and fail at 50 ps (16 GHz).
 
-![Counter Fmax fine](/docs/assets/fig9_fmax_fine.png)
+Counter Fmax fine (figure omitted from public build)
 
 Figure 5. Counter Fmax from the 1 ps fine sweep (50, 52 - 62 and 62.5 ps) on four representative cases. The dashed line is the full DSPF baseline.
 
@@ -144,7 +144,7 @@ is not invariant, and a 1 ps grid is enough to see the difference.
 
 ## 6. INV_x2
 
-![INV delay](/docs/assets/fig3_inv_delay.png)
+INV delay (figure omitted from public build)
 
 Figure 6.  INV_x2 propagation delay (ps). With only three nets the reduction has little to remove; all 60 views fall within 0.45 ps.
 
@@ -166,7 +166,7 @@ Figure 6.  INV_x2 propagation delay (ps). With only three nets the reduction has
 | ticer_sparse / rc_sparse | 9.27 | 9.27 | 9.27 | 9.27 |
 | ticer_sparse / ideal | 8.99 | 8.99 | 8.99 | 8.99 |
 
-![INV energy](/docs/assets/fig4_inv_energy.png)
+INV energy (figure omitted from public build)
 
 Figure 7.  INV_x2 energy per cycle (fJ). The colour range spans only 0.02 fJ, i.e. numerical noise; energy is independent of the settings.
 
@@ -176,7 +176,7 @@ dominates: ideal is 0.3 ps faster than keep-RC.
 
 ## 7. Topology versus delay
 
-![Topology scatter](/docs/assets/fig7_topology_scatter.png)
+Topology scatter (figure omitted from public build)
 
 Figure 8.  Counter tCQ versus the number of reduced resistors in each view, coloured by algorithm. Ideal-ground views cluster at low R and low delay, but at the same R count tCQ still spreads about 1 ps.
 
@@ -192,7 +192,7 @@ simulation cost. The table below is collected from Spectre's own
 `Time used: CPU / elapsed` and `Peak memory` reports for every run, plus the
 netlist and PSF waveform sizes.
 
-![Simulation cost](/docs/assets/fig8_sim_cost.png)
+Simulation cost (figure omitted from public build)
 
 Figure 9.  Counter simulation cost. Left: average wall time per setting and the speed-up versus the full DSPF. Right: wall time versus netlist size for the 60 reduced views, coloured by ground mode.
 

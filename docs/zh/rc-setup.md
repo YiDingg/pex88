@@ -39,7 +39,7 @@
 
 ## 3. 基线
 
-![基线对比](/docs/assets/fig6_baselines.png)
+基线对比 (figure omitted from public build)
 
 图 1. 前仿、全量后仿与 60 个反标视图的最优/最差对比。INV_x2 用延时 (ps) 与单周期能量 (fJ), Counter 用 tCQ (ps) 与单周期能量 (pJ)。
 
@@ -58,7 +58,7 @@ INV 相反 (+6 %), 因为 4 fF 负载项占主导。
 
 ## 4. Counter: 延时与能量
 
-![Counter tCQ](/docs/assets/fig1_counter_tcq.png)
+Counter tCQ (figure omitted from public build)
 
 图 2. Counter tCQ (ps) 随算法、地网与 K 的变化。每格为一次独立仿真; 全量后仿基线 21.65 ps, CDL 前仿 9.71 ps。
 
@@ -80,7 +80,7 @@ INV 相反 (+6 %), 因为 4 fF 负载项占主导。
 | ticer_sparse / rc_sparse | 20.21 | 20.21 | 21.03 | 20.62 |
 | ticer_sparse / ideal | 18.52 | 18.52 | 19.22 | 18.83 |
 
-![Counter 能量](/docs/assets/fig2_counter_energy.png)
+Counter 能量 (figure omitted from public build)
 
 图 3. Counter 单周期能量 (pJ) 在同一矩阵下的取值。
 
@@ -114,11 +114,11 @@ INV 相反 (+6 %), 因为 4 fF 负载项占主导。
 
 ## 5. Counter: 最大时钟频率
 
-![Counter Fmax](/docs/assets/fig5_counter_fmax.png)
+Counter Fmax (figure omitted from public build)
 
 图 4. Counter 最大时钟频率的粗扫 (2 ns 到 50 ps, 62.5 ps 网格)。CDL 前仿在 50 ps 周期仍能正确二分频 (≥20 GHz, 扫描上限); 全量后仿与全部 60 个反标视图在 62.5 ps 通过、50 ps 失败 (16 GHz)。
 
-![Counter Fmax 细扫](/docs/assets/fig9_fmax_fine.png)
+Counter Fmax 细扫 (figure omitted from public build)
 
 图 5. 4 个代表 case 在 1 ps 细扫 (50、52 – 62、62.5 ps) 下的 Counter Fmax。虚线为全量 DSPF 基线。
 
@@ -130,7 +130,7 @@ Fmax 区分设置的能力比 tCQ 弱, 但并非不敏感; 1 ps 步长足以看�
 
 ## 6. INV_x2
 
-![INV 延时](/docs/assets/fig3_inv_delay.png)
+INV 延时 (figure omitted from public build)
 
 图 6.  INV_x2 传播延时 (ps)。只有 3 个 net, 降阶几乎无空间, 60 个视图全部落在 0.45 ps 内。
 
@@ -152,7 +152,7 @@ Fmax 区分设置的能力比 tCQ 弱, 但并非不敏感; 1 ps 步长足以看�
 | ticer_sparse / rc_sparse | 9.27 | 9.27 | 9.27 | 9.27 |
 | ticer_sparse / ideal | 8.99 | 8.99 | 8.99 | 8.99 |
 
-![INV 能量](/docs/assets/fig4_inv_energy.png)
+INV 能量 (figure omitted from public build)
 
 图 7.  INV_x2 单周期能量 (fJ)。色标跨度只有 0.02 fJ, 属于数值噪声, 能量与设置无关。
 
@@ -161,7 +161,7 @@ K 对反相器完全没有影响 (只有一对 net, 耦合低于门限), 算法�
 
 ## 7. 拓扑与延时
 
-![拓扑散点](/docs/assets/fig7_topology_scatter.png)
+拓扑散点 (figure omitted from public build)
 
 图 8.  Counter tCQ 与视图内降阶电阻数的关系, 颜色为算法。ideal 组集中在左下角, 但同样 R 量级下 tCQ 仍分散约 1 ps。
 
@@ -173,7 +173,7 @@ K 对反相器完全没有影响 (只有一对 net, 耦合低于门限), 算法�
 反标视图的目的就是在接近后仿精度的同时降低仿真代价。下表取自每次仿真 Spectre 自己报告的
 `Time used: CPU / elapsed` 与 `Peak memory`, 以及网表和 PSF 波形的体积。
 
-![仿真代价](/docs/assets/fig8_sim_cost.png)
+仿真代价 (figure omitted from public build)
 
 图 9.  Counter 的仿真代价。左: 各设置的平均墙钟时间与相对全量后仿的加速比; 右: 60 个反标视图的墙钟时间与网表体积, 颜色为地网。
 

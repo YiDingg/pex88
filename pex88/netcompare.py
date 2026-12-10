@@ -4,7 +4,9 @@ Parallel extraction renumbers nets and reorders elements between runs, so a
 plain diff is useless for regression.  This module compares the *structure*:
 every node gets a feature vector by iterative neighbourhood hashing
 (Weisfeiler-Lehman), anchored on device pins and pins, and two netlists match
-when their multisets of net fingerprints agree.
+when the parsed node, edge and NET fingerprint multisets agree. This is
+a heuristic structural check; instance sections and full graph isomorphism
+are outside its scope.
 
 Tolerance is applied by quantising values before hashing: two resistors of
 100.0 and 100.04 ohm land in the same bucket at 4 significant digits, which is
@@ -16,13 +18,14 @@ Typical use::
 """
 
 import hashlib
-import math
 import re
 from collections import Counter, defaultdict
+from itertools import chain
 
+from .parasitics.model import parse_value as parse_dspf_value
 from .util import ToolError
 
-_NET = re.compile(r"^\*\|NET\s+(\S+)\s+(\S+)")
+_NET = re.compile(r"^\*\|NET\s+(\S+)(?:\s+(\S+))?$", re.I)
 _PIN = re.compile(r"^\*\|P\s+\((\S+)")
 _DEV = re.compile(r"^\*\|I\s+\((\S+)\s+(\S+)\s+(\S+)")
 _SUB = re.compile(r"^\*\|S\s+\((\S+)")
@@ -30,33 +33,17 @@ _RES = re.compile(r"^R(\S+)\s+(\S+)\s+(\S+)\s+(\S+)")
 _CAP2 = re.compile(r"^C(\S+)\s+(\S+)\s+(\S+)\s+(\S+)")
 _CAP1 = re.compile(r"^C(\S+)\s+(\S+)\s+(\S+)")
 
-# Calibre writes lowercase suffixes, StarRC writes them uppercase (pF, fF);
-# both spellings are accepted, plus the ohm forms StarRC emits for resistors.
-_SCALE = {"": 1.0, "f": 1e-15, "pf": 1e-12, "nf": 1e-9, "uf": 1e-6,
-          "mf": 1e-3, "af": 1e-18, "k": 1e3, "meg": 1e6, "g": 1e9,
-          "ohm": 1.0, "ohms": 1.0, "kohm": 1e3, "megohm": 1e6}
-
-
 def parse_value(text):
-    """Return the SI value of a DSPF number such as ``0.0409378f``."""
-    text = text.strip()
-    match = re.match(r"^([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)([a-zA-Z]*)$", text)
-    if not match:
-        raise ToolError("cannot parse DSPF value: %s" % text)
-    number, suffix = match.groups()
-    factor = _SCALE.get(suffix.lower())
-    if factor is None:
-        raise ToolError("unknown DSPF unit suffix %r in %s" % (suffix, text))
-    return float(number) * factor
+    """Use the viewer DSPF numeric parser, preserving the compare error contract."""
+    try:
+        return parse_dspf_value(text)
+    except ValueError as exc:
+        raise ToolError("cannot parse DSPF value %r: %s" % (text, exc)) from exc
 
 
 def quantise(value, digits=4):
     """Bucket a float by significant digits so tiny noise does not matter."""
-    if value == 0:
-        return "0"
-    exponent = math.floor(math.log10(abs(value)))
-    step = 10 ** (exponent - digits + 1)
-    return "%.*g" % (digits, round(value / step) * step)
+    return format(value, ".%dg" % digits) if value else "0"
 
 
 class Netlist:
@@ -102,13 +89,16 @@ def parse(path):
     except OSError as exc:
         raise ToolError("cannot read %s: %s" % (path, exc))
     with handle:
-        for raw in handle:
+        for line_no, raw in enumerate(handle, 1):
             line = raw.strip()
+            if "instance section" in line.lower() and line.startswith("*"):
+                break
             if not line or line.startswith("*"):
                 match = _NET.match(line)
                 if match:
                     current = match.group(1)
-                    netlist.nets[current] = parse_value(match.group(2))
+                    netlist.nets[current] = (parse_value(match.group(2))
+                                             if match.group(2) is not None else None)
                     continue
                 match = _PIN.match(line)
                 if match and current is not None:
@@ -122,9 +112,16 @@ def parse(path):
                 match = _SUB.match(line)
                 if match:
                     netlist.subnodes.add(match.group(1))
-                continue
-            if line.startswith("+"):
-                continue
+                    continue
+            fields = line.split()
+            if fields and fields[0].upper() in ("*|CAP", "*|RES"):
+                prefix = "C" if fields[0].upper() == "*|CAP" else "R"
+                body = " ".join(fields[1:]).replace("(", " ").replace(")", " ").split()
+                if len(body) not in ((3, 4) if prefix == "C" else (4,)):
+                    raise ToolError("incomplete DSPF %s at line %d" % (fields[0], line_no))
+                line = prefix + " ".join(body)
+            if line and line[0] in "rc":
+                line = line[0].upper() + line[1:]
             match = _RES.match(line)
             if match:
                 netlist.resistors.append((match.group(2), match.group(3),
@@ -192,8 +189,33 @@ def fingerprints(netlist, rounds=5, digits=4):
     return feature
 
 
-def _value_histogram(values, digits=4):
-    return Counter(quantise(value, digits) for value in values)
+def _edge_histogram(elements, features, digits=4):
+    """Count values labelled by endpoint fingerprints, even outside NET anchors."""
+    rows = []
+    for a, b, value in elements:
+        endpoints = tuple(sorted((features[a], features[b])))
+        rows.append((endpoints, quantise(value, digits)))
+    return Counter(rows)
+
+
+def _unanchored_nodes(netlist):
+    adjacent = defaultdict(list)
+    anchors = set(netlist.nets) | set(netlist.pins)
+    anchors.update(node for node, _, _ in netlist.devices)
+    for a, b, _ in chain(netlist.resistors, netlist.caps):
+        if b is None:
+            anchors.add(a)
+        else:
+            adjacent[a].append(b)
+            adjacent[b].append(a)
+    pending = list(anchors)
+    visited = set(anchors)
+    while pending:
+        for peer in adjacent.get(pending.pop(), ()):
+            if peer not in visited:
+                visited.add(peer)
+                pending.append(peer)
+    return len(netlist.nodes() - visited)
 
 
 def compare(path_a, path_b, rounds=5, digits=4):
@@ -207,7 +229,7 @@ def compare(path_a, path_b, rounds=5, digits=4):
         counter = Counter()
         owners = defaultdict(list)
         for net, cap in netlist.nets.items():
-            key = (features.get(net, ""), quantise(cap, digits))
+            key = (features[net], quantise(cap, digits) if cap is not None else None)
             counter[key] += 1
             owners[key].append(net)
         return counter, owners
@@ -219,10 +241,16 @@ def compare(path_a, path_b, rounds=5, digits=4):
     extra = cb - ca
     total = sum(ca.values())
 
-    ra = _value_histogram([v for _x, _y, v in a.resistors], digits)
-    rb = _value_histogram([v for _x, _y, v in b.resistors], digits)
-    cga = _value_histogram([v for _x, y, v in a.caps if y is None], digits)
-    cgb = _value_histogram([v for _x, y, v in b.caps if y is None], digits)
+    ra = Counter(quantise(v, digits) for _, _, v in a.resistors)
+    rb = Counter(quantise(v, digits) for _, _, v in b.resistors)
+    resistor_edges_match = (_edge_histogram(a.resistors, fa, digits)
+                            == _edge_histogram(b.resistors, fb, digits))
+    cga = Counter((fa[x], quantise(v, digits)) for x, y, v in a.caps if y is None)
+    cgb = Counter((fb[x], quantise(v, digits)) for x, y, v in b.caps if y is None)
+    node_match = Counter(fa.values()) == Counter(fb.values())
+    cca = _edge_histogram((row for row in a.caps if row[1] is not None), fa, digits)
+    ccb = _edge_histogram((row for row in b.caps if row[1] is not None), fb, digits)
+    coupling_match = cca == ccb
 
     def names(counter, owners):
         out = []
@@ -230,8 +258,18 @@ def compare(path_a, path_b, rounds=5, digits=4):
             out.extend(owners[key][:count])
         return sorted(out)
 
+    unanchored = {"a": _unanchored_nodes(a), "b": _unanchored_nodes(b)}
+    fingerprints_match = (not missing and not extra and resistor_edges_match
+                          and cga == cgb and coupling_match and node_match)
+    status = ("different" if not fingerprints_match else
+              "insufficient_evidence" if any(unanchored.values()) else "match")
     report = {
-        "ok": not missing and not extra and ra == rb and cga == cgb,
+        "ok": status == "match",
+        "status": status,
+        "unanchored_nodes": unanchored,
+        "scope": "parsed RC structural fingerprint (heuristic)",
+        "nodes_match": node_match,
+        "node_coverage": {"a": len(fa), "b": len(fb)},
         "a": a.summary(),
         "b": b.summary(),
         "nets_total": total,
@@ -240,6 +278,7 @@ def compare(path_a, path_b, rounds=5, digits=4):
         "nets_unmatched_b": sum(extra.values()),
         "resistors_match": ra == rb,
         "ground_caps_match": cga == cgb,
+        "coupling_caps_match": coupling_match,
         "examples_a": [owners_a[key][0] for key in list(missing)[:5]],
         "examples_b": [owners_b[key][0] for key in list(extra)[:5]],
         "only_a": names(missing, owners_a),

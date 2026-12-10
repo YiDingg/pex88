@@ -7,7 +7,7 @@ This page highlights changes that alter how users work.
 
 | Version | Change |
 |---|---|
-| v0.8.7 | The top bar shows the web service's resident memory (refreshed every 5 s) and a Restart button that calls `pex88 restart`; extraction subprocesses keep running |
+| v0.8.7 | The top bar shows the web service's resident memory (refreshed every 5 s) and a Restart button that calls `pex88 restart`; see [Local HTTP API](api.md) for the current restart behavior |
 | v0.8.0 | Backend selection and deck templates move into technology profiles: `backend_flavor`, `deck_family`, external `${...}` templates for GF45 LVS/StarRC, and schema validation |
 | v0.7.15 | RC topology shows the layout background by default |
 | v0.7.14 | RC results no longer clips the Coupling C KPI; Top nets adds a Ground C ranking and keeps one decimal on bar widths |

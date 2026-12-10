@@ -59,11 +59,7 @@ PORT=$("$BIN" show web_port 2>/dev/null)
 [ -z "$PORT" ] && PORT=8765
 CONF_OUT=$("$BIN" show out_root 2>/dev/null)
 [ -n "$OUTROOT" ] || OUTROOT="$CONF_OUT"
-TOKEN=$(cat "$HOME_DIR/token" 2>/dev/null || true)
-if [ -z "$TOKEN" ]; then
-    "$BIN" url >/dev/null 2>&1 || true
-    TOKEN=$(cat "$HOME_DIR/token" 2>/dev/null || true)
-fi
+
 
 echo "RUNNING" > "$URLFILE"
 
@@ -97,9 +93,9 @@ if [ ! -f "$CDSLIB" ]; then
     exit 3
 fi
 
-URL=$("$PY" - "$LIB" "$CELL" "$VIEW" "$CDSLIB" "$OUTROOT" "$PORT" "$TOKEN" "$TECH" <<'PY'
+URL=$("$PY" - "$LIB" "$CELL" "$VIEW" "$CDSLIB" "$OUTROOT" "$PORT" "$TECH" <<'PY'
 import sys, urllib.parse
-lib, cell, view, cdslib, outroot, port, token, tech = sys.argv[1:9]
+lib, cell, view, cdslib, outroot, port, tech = sys.argv[1:8]
 params = {
     "mode": "lib", "lib": lib, "cell": cell, "view": view,
     "cdslib": cdslib, "out_root": outroot,
@@ -108,8 +104,6 @@ if tech and tech.lower() != "auto":
     params["tech"] = tech.lower()
 q = urllib.parse.urlencode(params)
 url = "http://127.0.0.1:%s/?%s" % (port, q)
-if token:
-    url += "&token=" + token
 print(url)
 PY
 )
@@ -117,10 +111,11 @@ printf '%s\n' "$URL" > "$URLFILE"
 echo "URL=$URL" >> "$LOG"
 
 # Ensure this user's web service is running on this user's port.
-if ! curl -s --max-time 1 "http://127.0.0.1:$PORT/api/config?token=$TOKEN" >/dev/null 2>&1; then
-    nohup "$BIN" serve --port "$PORT" >> "$LOGDIR/web.log" 2>&1 &
-    echo $! > "$STATE/web.pid"
-    sleep 1
+if ! curl -fsS --max-time 1 "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
+    if ! "$BIN" restart >> "$LOG" 2>&1; then
+        ciw_fail "Web service did not start"
+        exit 4
+    fi
 fi
 
 # Prefer Firefox on the VNC desktop. The URL file is the fallback.

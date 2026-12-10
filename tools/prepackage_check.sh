@@ -25,12 +25,16 @@ printf 'VERSION=%s python=%s menu=%s\n' "$ver_file" "$ver_py" "$ver_menu"
 test "$ver_file" = "$ver_py"
 test "$ver_file" = "$ver_menu"
 
+"$PY" -B -c 'from pathlib import Path; from tools.package_manifest import version; version(Path("."))'
+
 echo "== unit tests =="
 ACCESS_TMP=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/pex88-access.$$")
-printf '%s
-' '{"default_policy": "allow", "admins": [], "accounts": {}}' > "$ACCESS_TMP"
-PEX88_ACCESS_FILE="$ACCESS_TMP" "$PY" -m unittest discover -s tests -q
+SITE_TMP=$(mktemp -d 2>/dev/null || echo "${TMPDIR:-/tmp}/pex88-site.$$")
+mkdir -p "$SITE_TMP"
+printf '{"default_policy": "allow", "admins": [], "accounts": {}}\n' > "$ACCESS_TMP"
+PEX88_ACCESS_FILE="$ACCESS_TMP" PEX88_SITE="$SITE_TMP" "$PY" -m unittest discover -s tests -q
 rm -f "$ACCESS_TMP"
+rmdir "$SITE_TMP"
 
 echo "== import and CLI entry points =="
 "$PY" -c "import pex88.web, pex88.cli, pex88.details, pex88.reduction.schematic"

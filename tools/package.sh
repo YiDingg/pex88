@@ -44,8 +44,7 @@ if [ -e "$OUT" ] && [ -z "$FORCE" ]; then
     echo "error: $OUT exists; rerun with --force or a new stamp" >&2
     exit 3
 fi
-tar czf "$OUT" -C "$(dirname "$PWD")" \
-    --exclude='__pycache__' --exclude='*.pyc' --exclude='.git' "$DIR"
+"$PYTHON" tools/package_manifest.py "$OUT" ${FORCE:+--force}
 SIZE=$(wc -c < "$OUT")
 MD5=$(md5sum "$OUT" | cut -d' ' -f1)
 echo "== package =="

@@ -24,10 +24,26 @@ id "$ACC" >/dev/null 2>&1 || { echo "error: no such account: $ACC" >&2; exit 2; 
 [ "$(id -u)" = 0 ] || { echo "error: run as root" >&2; exit 2; }
 UHOME=$(getent passwd "$ACC" | cut -d: -f6)
 [ -n "$UHOME" ] && [ -d "$UHOME" ] || { echo "error: no home directory for $ACC" >&2; exit 2; }
-VER=$(cat "$DEST/current/VERSION")
+# Resolve and validate the installed release before touching the access policy.
+DEST=$(realpath -e -- "$DEST")
+if ! RELEASE=$(realpath -e -- "$DEST/current") ||
+   [ "${RELEASE%/*}" != "$DEST" ] ||
+   [ ! -f "$RELEASE/VERSION" ] || [ ! -f "$RELEASE/install.sh" ]; then
+    echo "error: $DEST/current must resolve to an installed release under $DEST" >&2
+    exit 2
+fi
+VER=$(<"$RELEASE/VERSION")
+if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+   [ "$RELEASE" != "$DEST/v$VER" ]; then
+    echo "error: $RELEASE has invalid VERSION ($VER)" >&2
+    exit 2
+fi
 SITE=$DEST/site/access.yaml
+[ -f "$SITE" ] || { echo "error: access policy not found: $SITE" >&2; exit 2; }
+test -d "$DEST/pex88_kb" || { echo "error: shared problem library not found: $DEST/pex88_kb" >&2; exit 2; }
 
-echo "== 1. access policy: $ACC -> [$TECHS] =="
+
+echo "  release: $RELEASE (VERSION $VER)"
 cp -a "$SITE" "$SITE.bak.$(date +%Y%m%d-%H%M%S)"
 python3 - "$SITE" "$ACC" "$TECHS" <<'PY'
 import re, sys
@@ -60,13 +76,18 @@ print(entry)
 PY
 
 echo "== 2. ACL =="
-setfacl -R  -m "u:$ACC:rX" "$DEST/$VER"
-setfacl -R -d -m "u:$ACC:rX" "$DEST/$VER"
-setfacl -m "u:$ACC:rX" "$DEST" "$DEST/current"
+setfacl -R  -m "u:$ACC:rX" "$RELEASE"
+setfacl -R -d -m "u:$ACC:rX" "$RELEASE"
+setfacl -m "u:$ACC:rX" "$DEST"
 setfacl -m "u:$ACC:x" "$DEST/site"
 setfacl -m "u:$ACC:r" "$DEST/site/access.yaml"
-setfacl -R  -m "u:$ACC:rwX" "$DEST/pex88_kb"
-setfacl -R -d -m "u:$ACC:rwX" "$DEST/pex88_kb"
+setfacl -R -m "u:$ACC:rX" "$DEST/pex88_kb"
+setfacl -R -m "u:$ACC:rwX" "$DEST/pex88_kb/inbox"
+setfacl -R -d -m "u:$ACC:rwX" "$DEST/pex88_kb/inbox"
+if [ -f "$DEST/site/site.yaml" ]; then
+    setfacl -m "u:$ACC:r" "$DEST/site/site.yaml"
+fi
+setfacl -d -m "u:$ACC:rX" "$DEST/site"
 
 echo "== 3. install as $ACC =="
 su - "$ACC" -c "bash $DEST/current/install.sh"
@@ -99,4 +120,7 @@ PORT=$(python3 -c "import json;print(json.load(open('$UHOME/.pex88/config.json')
 TOKEN=$(cat "$UHOME/.pex88/token")
 curl -sI --max-time 5 "http://127.0.0.1:$PORT/" | grep -i "^server" || true
 curl -s --max-time 5 "http://127.0.0.1:$PORT/api/config?token=$TOKEN" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("techs:",[t["id"] for t in d["technologies"]]);print("out_root:",d["out_root"])'
-echo "url: http://127.0.0.1:$PORT/?token=$TOKEN"
+echo "== backup baseline for $ACC =="
+PEX88_DEST="$DEST" bash "$RELEASE/tools/install_backup_cron.sh"
+runuser -l "$ACC" -c "'$RELEASE/bin/pex88' backup snapshot --all --reason account-setup"
+runuser -l "$ACC" -c "'$RELEASE/bin/pex88' backup status"

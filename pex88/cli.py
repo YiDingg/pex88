@@ -1,16 +1,18 @@
 """pex88 command-line interface."""
 
 import argparse
+import errno
 import json
 import os
 import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import __version__, kb, preflight, profile
+from . import __version__, kb, preflight, profile, temperature
 from .cdl import detect_power_nets, parse_subckt
 from .config import (LVS_VC_MODES, TOOL_ROOT, default_out_root, ensure_token,
                      installed_version, load_config, lvs_settings, menu_root,
@@ -23,7 +25,7 @@ from . import reduction
 from .reduction import core as reduction_core
 from .reduction import schematic as reduction_schematic
 from .template import write_postsim
-from .util import ToolError, atomic_write_json, now_iso, now_stamp, read_json
+from .util import ToolError, atomic_write_json, now_stamp, read_json
 
 
 def _print(data, as_json):
@@ -53,38 +55,20 @@ def _job_summary(job):
 
 def _run_auto_plan(mgr, job_id, cfg):
     """Build the default RC plan in this process (used by ``run --wait``)."""
-    from .reduction.service import AUTO_PLAN_OPTIONS, build_plan_cached
+    from . import auto_plan
 
-    job = mgr.get(job_id)
-    if not job:
-        return
-    mgr.update(job_id, auto_plan_state="running",
-               auto_plan_owner_pid=os.getpid(), auto_plan_started=now_iso(),
-               auto_plan_current="starting")
-
-    def progress(done, total, current):
-        mgr.update(job_id, auto_plan_done=done, auto_plan_total=total,
-                   auto_plan_current=current)
-
-    try:
-        plan = build_plan_cached(job, progress=progress, **AUTO_PLAN_OPTIONS)
-        total = len(plan.reductions) + len(plan.skipped)
-        mgr.update(job_id, auto_plan_state="ready", auto_plan_done=total,
-                   auto_plan_total=total, auto_plan_current="done",
-                   auto_plan_finished=now_iso(), auto_plan_error="")
-    except Exception as exc:
-        mgr.update(job_id, auto_plan_state="failed",
-                   auto_plan_error=str(exc), auto_plan_finished=now_iso())
+    auto_plan.run(mgr, job_id, wait=True, max_attempts=1,
+                  process_cap=cfg.get("plan_processes"))
 
 
 def _submit_to_service(spec, cfg):
     """Hand a job to this user's running web service so it outlives the CLI."""
     port = int(cfg.get("web_port") or 8765)
     token = read_token(cfg) or ensure_token(cfg)
-    url = "http://127.0.0.1:%d/api/run?token=%s" % (port, token)
+    url = "http://127.0.0.1:%d/api/run" % port
     request = urllib.request.Request(
         url, data=json.dumps(spec).encode("utf-8"),
-        headers={"Content-Type": "application/json"})
+        headers={"Content-Type": "application/json", "X-PEX88-Token": token})
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -99,6 +83,11 @@ def cmd_run(args, cfg):
     fmt = args.format or tech["default_format"]
     level = args.level or tech["default_level"]
     corner = args.corner or tech["default_corner"]
+    try:
+        threads = temperature.resolve_threads(args.threads, cfg["default_threads"])
+        temp = temperature.resolve_temperature(args.temp, cfg["default_temp"])
+    except temperature.ParameterError as exc:
+        raise SystemExit(str(exc))
     if fmt not in [item["id"] for item in tech["formats"]]:
         raise SystemExit("%s does not support format %s" % (tech["label"], fmt))
     if level not in [item["id"] for item in tech["levels"]]:
@@ -125,10 +114,8 @@ def cmd_run(args, cfg):
         "corner": corner,
         "lvs": {"virtual_connect": args.lvs_virtual_connect or
                 lvs_settings(cfg, tech["id"])["virtual_connect"]},
-        "temp": (args.temp if args.temp is not None else
-                 (cfg["default_temp"] if tech.get("show_temperature")
-                  else tech.get("default_temp"))),
-        "threads": args.threads if args.threads is not None else cfg["default_threads"],
+        "temp": temp,
+        "threads": threads,
         "auto_schrc_plan": bool(getattr(args, "auto_schrc_plan", False)) and fmt == "dspf",
     }
     if getattr(args, "auto_schrc_plan", False) and fmt != "dspf":
@@ -158,27 +145,41 @@ def cmd_run(args, cfg):
                 % (port, e))
         _print(_job_summary(job), args.json)
         return 0
-
-    mgr = JobManager(cfg, start_workers=True)
-    job = mgr.new_job(spec)
-    if spec.get("auto_schrc_plan"):
-        # Claim the plan before the job finishes so a watching web service
-        # leaves it to this process.
-        mgr.update(job["id"], auto_plan_state="running",
-                   auto_plan_owner_pid=os.getpid(),
-                   auto_plan_started=now_iso())
-    res = mgr.wait(job["id"], timeout=args.timeout)
-    if spec.get("auto_schrc_plan"):
-        if res and res.get("status") == "done":
-            print("Auto schrc plan: building default plan...", file=sys.stderr)
+    try:
+        mgr = JobManager(cfg, start_workers=True)
+        job = mgr.new_job(spec)
+    except Exception as e:
+        raise SystemExit(str(e))
+    res, timed_out = _wait_for_extraction(mgr, job["id"], args.timeout)
+    if timed_out:
+        _print(_job_summary(res or job), args.json)
+        return 1
+    if spec.get("auto_schrc_plan") and res:
+        if res.get("status") == "done":
+            print("Auto schrc plan: waiting for the default plan...", file=sys.stderr)
             _run_auto_plan(mgr, job["id"], cfg)
             res = mgr.get(job["id"]) or res
-        else:
+        elif res.get("status") in ("failed", "cancelled"):
             mgr.update(job["id"], auto_plan_state="skipped",
                        auto_plan_error="extraction did not finish")
             res = mgr.get(job["id"]) or res
     _print(_job_summary(res or job), args.json)
     return 0 if res and res.get("status") == "done" else 1
+
+
+def _wait_for_extraction(mgr, job_id, timeout):
+    event = mgr.events[job_id]
+    try:
+        if event.wait(timeout):
+            return mgr.get(job_id), False
+    except KeyboardInterrupt:
+        mgr.cancel(job_id)
+        event.wait()
+        raise
+    print("Extraction wait timed out; cancelling and waiting for cleanup.", file=sys.stderr)
+    mgr.cancel(job_id)
+    event.wait()
+    return mgr.get(job_id), True
 
 
 def cmd_batch(args, cfg):
@@ -197,10 +198,20 @@ def cmd_batch(args, cfg):
     if args.cells_file:
         cells += [c for c in read_cells_file(args.cells_file) if c not in cells]
     try:
-        matrix = expand(tech, cells, args.corners, args.formats, args.levels, args.limit)
-    except ValueError as e:
+        limit = temperature._strict_int(args.limit, "limit")
+        if limit < 1:
+            raise temperature.ParameterError("limit must be positive")
+        matrix = expand(tech, cells, args.corners, args.formats, args.levels, limit)
+    except (ValueError, temperature.ParameterError) as e:
         raise SystemExit(str(e))
 
+    try:
+        batch_temp = temperature.resolve_temperature(
+            args.temp, cfg["default_temp"] if tech.get("show_temperature")
+            else tech.get("default_temp"))
+        batch_threads = temperature.resolve_threads(args.threads, tech["default_threads"])
+    except temperature.ParameterError as exc:
+        raise SystemExit(str(exc))
     base = {
         "technology": tech["id"],
         "mode": "lib",
@@ -213,10 +224,8 @@ def cmd_batch(args, cfg):
         "lvs_filter": args.lvs_filter,
         "lvs": {"virtual_connect": args.lvs_virtual_connect or
                 lvs_settings(cfg, tech["id"])["virtual_connect"]},
-        "temp": (args.temp if args.temp is not None else
-                 (cfg["default_temp"] if tech.get("show_temperature")
-                  else tech.get("default_temp"))),
-        "threads": args.threads if args.threads is not None else cfg["default_threads"],
+        "temp": batch_temp,
+        "threads": batch_threads,
         "auto_schrc_plan": bool(args.auto_schrc_plan),
     }
     if args.lvs_virtual_connect:
@@ -335,6 +344,16 @@ def _service_status(cfg):
     }
 
 
+def _require_job_write(mgr, job):
+    if not mgr.owns(job):
+        raise SystemExit("Historical jobs are read-only")
+
+
+def _require_job_write(mgr, job):
+    if not mgr.owns(job):
+        raise SystemExit("Historical jobs are read-only")
+
+
 def cmd_status(args, cfg):
     """Job status when a job id is given, otherwise the user's service status."""
     if getattr(args, "job_id", None):
@@ -356,6 +375,8 @@ def cmd_status(args, cfg):
 
 def cmd_log(args, cfg):
     mgr = JobManager(cfg, start_workers=False)
+    if not mgr.get(args.job_id):
+        raise SystemExit("Job not found: %s" % args.job_id)
     offset = 0
     while True:
         data = mgr.log(args.job_id, offset=offset)
@@ -395,6 +416,8 @@ def cmd_schematic(args, cfg):
     job = mgr.get(args.job_id)
     if not job:
         raise SystemExit("Job not found: %s" % args.job_id)
+    if not mgr.owns(job):
+        raise SystemExit("Historical jobs are read-only")
     nets = [n for n in (args.nets or "").split(",") if n.strip()]
     plan = reduction.build_plan(job, kcc=args.kcc,
                                 max_nodes=args.max_nodes, nets=nets,
@@ -418,6 +441,8 @@ def cmd_rc_view(args, cfg):
     job = mgr.get(args.job_id)
     if not job:
         raise SystemExit("Job not found: %s" % args.job_id)
+    if not mgr.owns(job):
+        raise SystemExit("Historical jobs are read-only")
     nets = [n for n in (args.nets or "").split(",") if n.strip()]
     plan = reduction.build_plan(job, kcc=args.kcc,
                                 max_nodes=args.max_nodes, nets=nets,
@@ -451,6 +476,9 @@ def cmd_rc_view_batch(args, cfg):
         job = mgr.get(job_id)
         if not job:
             results.append({"job_id": job_id, "ok": False, "error": "job not found"})
+            continue
+        if not mgr.owns(job):
+            results.append({"job_id": job_id, "ok": False, "error": "historical jobs are read-only"})
             continue
         if job.get("status") != "done":
             results.append({"job_id": job_id, "ok": False, "error": "job is not done"})
@@ -502,6 +530,9 @@ def cmd_schematic_batch(args, cfg):
         if not job:
             results.append({"job_id": job_id, "ok": False, "error": "job not found"})
             continue
+        if not mgr.owns(job):
+            results.append({"job_id": job_id, "ok": False, "error": "historical jobs are read-only"})
+            continue
         if job.get("status") != "done":
             results.append({"job_id": job_id, "ok": False, "error": "job is not done"})
             continue
@@ -542,6 +573,8 @@ def cmd_reduce(args, cfg):
     job = mgr.get(args.job_id)
     if not job:
         raise SystemExit("Job not found: %s" % args.job_id)
+    if not mgr.owns(job):
+        raise SystemExit("Historical jobs are read-only")
     nets = [n for n in (args.nets or "").split(",") if n.strip()]
     plan = reduction.build_plan(job, kcc=args.kcc,
                                 max_nodes=args.max_nodes, nets=nets,
@@ -577,6 +610,8 @@ def cmd_reduce(args, cfg):
 def cmd_parasitics(args, cfg):
     mgr = JobManager(cfg, start_workers=False)
     job = mgr.get(args.job_id)
+    if job and args.refresh:
+        _require_job_write(mgr, job)
     if not job:
         raise SystemExit("Job not found: %s" % args.job_id)
     summary = parasitics.analyze_job(job, cfg, refresh=args.refresh)
@@ -615,7 +650,8 @@ def cmd_parasitics(args, cfg):
 
 def cmd_template(args, cfg):
     out = args.out or str(Path(args.spf).with_name("postsim.scs"))
-    info = write_postsim(args.spf, out, cfg, temp=args.temp or cfg["default_temp"])
+    info = write_postsim(args.spf, out, cfg,
+                         temp=temperature.resolve_temperature(args.temp, cfg["default_temp"]))
     _print(info, args.json)
     return 0
 
@@ -698,38 +734,71 @@ def cmd_setup(args, cfg):
     print()
     print("Next:")
     print("  pex88 restart        # start the web service in the background")
-    print("  pex88 url            # print the URL with the access token")
+    print("  pex88 url            # print the local address and token file path")
     print("  pex88 status         # show user, port, out_root and job counts")
     return 0
 
 
 def cmd_restart(args, cfg):
+    port = int(cfg.get("web_port") or 8765)
+    base = "http://127.0.0.1:%d" % port
+    if getattr(args, "restart_parent", None) is not None:
+        parent = args.restart_parent
+        if parent <= 1 or parent != os.getppid():
+            raise ToolError("Restart launcher must be started by the owning service")
+        os.kill(parent, 15)
+        for _ in range(40):
+            if os.getppid() != parent:
+                break
+            time.sleep(0.1)
+        else:
+            raise ToolError("Old Web service did not exit")
+        return _start_web(cfg, int(os.environ.pop("PEX88_RESTART_PORT", port)))
+
+    token = read_token(cfg)
+    headers = {"X-PEX88-Token": token} if token else {}
+    try:
+        request = urllib.request.Request(base + "/api/memory", headers=headers)
+        with urllib.request.urlopen(request, timeout=3) as response:
+            service = json.load(response)
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        if not isinstance(reason, OSError) or reason.errno not in (errno.ECONNREFUSED, 10061):
+            raise ToolError("Cannot verify the Web service at %s: %s" % (base, reason)) from exc
+        return _start_web(cfg, port)
+
+    if not service.get("guarded_restart"):
+        raise ToolError("This running service does not advertise guarded restart. Stop it once idle, then run restart to start the new version.")
+    request = urllib.request.Request(base + "/api/restart", data=b"{}", headers=headers,
+                                     method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            result = json.load(response)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 409:
+            raise ToolError("Restart blocked by active work or an already scheduled restart") from exc
+        raise
+    if not result.get("ok"):
+        raise ToolError("The Web service did not schedule a restart")
+    previous_pid = service["pid"]
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        try:
+            request = urllib.request.Request(base + "/api/memory", headers=headers)
+            with urllib.request.urlopen(request, timeout=2) as response:
+                current = json.load(response)
+            if current.get("pid") != previous_pid and current.get("guarded_restart"):
+                print("pid=%d port=%d http=ok" % (current["pid"], port))
+                return 0
+        except (OSError, ValueError):
+            continue
+    raise ToolError("Replacement Web service did not become ready")
+
+
+def _start_web(cfg, port):
     home = user_home()
     pidfile = home / "run" / "web.pid"
-    pid = 0
-    try:
-        pid = int(pidfile.read_text(encoding="utf-8").strip())
-    except Exception:
-        pid = 0
-    if pid:
-        try:
-            os.kill(pid, 15)
-        except OSError:
-            pid = 0
-        if pid:
-            for _ in range(20):
-                time.sleep(0.2)
-                try:
-                    os.kill(pid, 0)
-                except OSError:
-                    break
-            else:
-                try:
-                    os.kill(pid, 9)
-                except OSError:
-                    pass
-
-    port = int(cfg.get("web_port") or 8765)
     logdir = home / "logs"
     logdir.mkdir(parents=True, exist_ok=True)
     log = logdir / "web.log"
@@ -738,25 +807,32 @@ def cmd_restart(args, cfg):
             os.replace(log, logdir / "web.log.1")
     except OSError:
         pass
+    env = os.environ.copy()
+    if cfg.get("_config_source"):
+        env["PEX88_CONFIG"] = str(Path(cfg["_config_source"]).resolve())
     with open(log, "ab") as f:
         proc = subprocess.Popen(
             [str(TOOL_ROOT / "bin" / "pex88"), "serve", "--port", str(port)],
-            stdout=f, stderr=subprocess.STDOUT, start_new_session=True,
-            env=os.environ.copy())
+            stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=env)
     pidfile.parent.mkdir(parents=True, exist_ok=True)
     pidfile.write_text("%d\n" % proc.pid, encoding="utf-8")
 
-    time.sleep(1.5)
-    url = "http://127.0.0.1:%d/api/config" % port
-    token = read_token(cfg)
-    if token:
-        url += "?token=" + token
+    url = "http://127.0.0.1:%d/api/memory" % port
+    deadline = time.monotonic() + 15
     ok = False
-    try:
-        with urllib.request.urlopen(url, timeout=3) as resp:
-            ok = resp.status == 200
-    except Exception:
-        ok = False
+    while proc.poll() is None and time.monotonic() < deadline:
+        token = read_token(cfg)
+        request = urllib.request.Request(url, headers={"X-PEX88-Token": token} if token else {})
+        try:
+            with urllib.request.urlopen(request, timeout=1) as response:
+                ok = json.load(response).get("pid") == proc.pid
+        except (OSError, ValueError):
+            pass
+        if ok:
+            break
+        time.sleep(0.2)
     print("pid=%d port=%d http=%s" % (proc.pid, port, "ok" if ok else "failed"))
     print("log: %s" % log)
     return 0 if ok else 1
@@ -767,7 +843,9 @@ def cmd_url(args, cfg):
     host = cfg.get("web_host") or "127.0.0.1"
     if host in ("0.0.0.0", "::"):
         host = "127.0.0.1"
-    print("http://%s:%s/?token=%s" % (host, int(cfg.get("web_port") or 8765), token))
+    print("http://%s:%s/" % (host, int(cfg.get("web_port") or 8765)))
+    print("Authentication: open the URL, then paste the one-time token from %s "
+          "into the browser prompt." % token_path(cfg))
     return 0
 
 
@@ -1063,7 +1141,8 @@ def build_parser():
     b.add_argument("--threads", type=int)
     b.add_argument("--auto-schrc-plan", action="store_true",
                    help="Build the default RC plan after each DSPF job in the matrix")
-    b.add_argument("--limit", type=int, default=64, help="Refuse a matrix larger than this")
+    b.add_argument("--limit", type=int, default=64,
+                   help="Refuse a matrix larger than this")
     b.add_argument("--dry-run", action="store_true", help="Print the matrix, submit nothing")
     b.add_argument("--json", action="store_true")
     b.set_defaults(func=cmd_batch)
@@ -1223,9 +1302,10 @@ def build_parser():
     su.set_defaults(func=cmd_setup)
 
     rs = sub.add_parser("restart", help="Restart this user's web service")
+    rs.add_argument("--restart-parent", type=int, help=argparse.SUPPRESS)
     rs.set_defaults(func=cmd_restart)
 
-    u = sub.add_parser("url", help="Print the web URL including the access token")
+    u = sub.add_parser("url", help="Print the local web URL and token file path")
     u.set_defaults(func=cmd_url)
 
     sh = sub.add_parser("show", help="Print one config value")

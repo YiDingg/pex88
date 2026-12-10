@@ -46,6 +46,7 @@ class NetReduction:
     # no independent error was computed.
     r_error_kind: str = "measured"
     preprocess: dict = field(default_factory=dict)
+    boundary_caps: List[tuple] = field(default_factory=list)
 
     def as_dict(self):
         return {
@@ -65,6 +66,10 @@ class NetReduction:
             ],
             "couplings": [
                 {"other": other, "c": c} for other, c in self.couplings
+            ],
+            "boundary_caps": [
+                {"node": a, "remote_node": b, "c": c, "other": other}
+                for a, b, c, other in self.boundary_caps
             ],
             "topology": self.topology,
             "r_edges": [{"a": a, "b": b, "r": r} for a, b, r in self.r_edges],
@@ -123,6 +128,8 @@ class NetReduction:
             source_rc=float(data.get("source_rc") or 0.0),
             r_error_kind=data.get("r_error_kind") or "measured",
             preprocess=dict(data.get("preprocess") or {}),
+            boundary_caps=[(v["node"], v["remote_node"], float(v["c"]), v["other"])
+                           for v in data.get("boundary_caps") or []],
         )
 
 

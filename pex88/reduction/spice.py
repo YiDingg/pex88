@@ -3,7 +3,9 @@
 import re
 from pathlib import Path
 
+from ..util import ToolError
 from ..views import _cdl_ports
+from .netlist import validate_cap_budget
 
 
 def _spice_id(name, used):
@@ -25,6 +27,9 @@ def _ports(job, cell):
 
 
 def write_spectre(plan, job, cell, path, ground=None):
+    validate_cap_budget(plan.reductions)
+    if any(item.boundary_caps for item in plan.reductions.values()):
+        raise ToolError("Partial RC network has boundary couplings; use reduced DSPF to preserve unreduced nets")
     path = Path(path)
     ports = _ports(job, cell)
     used = {}

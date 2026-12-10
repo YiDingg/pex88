@@ -1,6 +1,9 @@
 """Expand a cell x corner x format x level matrix for `pex88 batch`."""
 
 from pathlib import Path
+import re
+
+from .temperature import ParameterError, resolve_temperature, resolve_threads
 
 
 def split_list(value):
@@ -63,7 +66,13 @@ def expand(tech, cells, corners=None, formats=None, levels=None, limit=64):
                 for level in levels:
                     matrix.append({"cell": cell, "corner": corner,
                                    "format": fmt, "level": level})
-    if len(matrix) > int(limit):
+    if isinstance(limit, bool) or not (isinstance(limit, int) or
+            isinstance(limit, str) and re.fullmatch(r"[+-]?\d+", limit.strip())):
+        raise ValueError("limit must be an integer")
+    limit = int(limit)
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    if len(matrix) > limit:
         raise ValueError("Matrix has %d jobs, above --limit %d; narrow the sweep "
-                         "or raise the limit" % (len(matrix), int(limit)))
+                         "or raise the limit" % (len(matrix), limit))
     return matrix

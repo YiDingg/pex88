@@ -9,6 +9,111 @@ from pex88.parasitics.model import DspfPin, NetData
 from pex88.reduction import core, graph, netlist, service, spice, ticer
 
 
+
+class CapacitanceBudget(unittest.TestCase):
+    def build(self, text, **options):
+        from io import StringIO
+        from unittest import mock
+        from pex88.reduction import service
+
+        path = Path("in-memory.dspf")
+        with (mock.patch.object(service.parasitics, "discover", return_value=path),
+              mock.patch.object(service.dspf, "open", lambda *a, **kw: StringIO(text), create=True),
+              mock.patch.object(Path, "stat", return_value=mock.Mock(st_size=100, st_mtime=0, st_mtime_ns=0)),
+              mock.patch.object(service, "_file_sha256", return_value="")):
+            return service.build_plan({"spec": {"technology": "t12"}}, processes=1, **options)
+
+    @staticmethod
+    def circuit(second="3f", mirror=""):
+        return f'*|GROUND_NET VSS\n*|NET A 2f\n*|P (A)\nCg1 A VSS 1f\nCc1 A B 0.5f\nCc2 A B 0.5f\n*|NET B {second}\n*|P (B)\nCg2 B 0 2f\n{mirror}'
+
+    def test_one_sided_and_mirrored_parallel_coupling_close(self):
+        for mirror in ("", 'Cc3 B A 0.5f\nCc4 B A 0.5f\n'):
+            for algorithm in ("star", "ticer_sparse"):
+                with self.subTest(mirror=bool(mirror), algorithm=algorithm):
+                    plan = self.build(self.circuit(mirror=mirror), algorithm=algorithm)
+                    self.assertEqual(plan.coupling["budget_status"], "closed")
+                    for net, ground in (("A", 1e-15), ("B", 2e-15)):
+                        item = plan.reductions[net]
+                        self.assertAlmostEqual(item.c_ground, ground, delta=1e-25)
+                        self.assertAlmostEqual(sum(v for _, v in item.couplings), 1e-15, delta=1e-25)
+                        self.assertAlmostEqual(item.c_ground + sum(v for _, v in item.couplings),
+                                               item.source_c_total, delta=1e-25)
+
+    def test_rendered_dspf_roundtrips_with_one_physical_coupling(self):
+        from unittest import mock
+
+        source = self.circuit(mirror='Cc3 B A 0.5f\nCc4 B A 0.5f\n')
+        plan = self.build(source)
+        with mock.patch.object(Path, "read_text", return_value=source):
+            text = netlist.render_reduced_dspf(plan.source, plan.reductions)
+        self.assertEqual(sum(line.startswith("Cc_") for line in text.splitlines()), 1)
+        again = self.build(text)
+        for name, item in plan.reductions.items():
+            self.assertAlmostEqual(again.reductions[name].total_c, item.total_c, delta=1e-25)
+
+    def test_zero_k_folds_external_values_into_ground(self):
+        plan = self.build(self.circuit(), kcc=0)
+        self.assertFalse(plan.applied_couplings)
+        self.assertAlmostEqual(plan.reductions["B"].c_ground, 3e-15, delta=1e-25)
+
+    def test_mismatched_header_and_mirrors_block_plan(self):
+        from pex88.util import ToolError
+
+        with self.assertRaisesRegex(ToolError, "budget mismatch.*on B: NET"):
+            self.build(self.circuit(second="2f"))
+        with self.assertRaisesRegex(ToolError, "conflicting cross-net"):
+            self.build(self.circuit(mirror='Cc3 B A 0.7f\n'))
+
+    def test_partial_plan_preserves_boundary_independent_of_kcc_and_record_side(self):
+        from unittest import mock
+
+        a_records = "Cc1 A B:int 0.5f\nCc2 A B:int 0.5f\n"
+        b_records = "Cc3 B:int A 0.5f\nCc4 B:int A 0.5f\n"
+        for left, right in ((a_records, ""), ("", b_records), (a_records, b_records)):
+            source = (self.circuit().replace("Cc1 A B 0.5f\nCc2 A B 0.5f\n", left)
+                      + "Rkeep B B:int 20\n" + right)
+            plan = self.build(source, nets=["A"], kcc=0)
+            item = plan.reductions["A"]
+            self.assertEqual(len(item.boundary_caps), 2)
+            self.assertAlmostEqual(item.c_ground, 1e-15, delta=1e-25)
+            saved = service.ReductionPlan.from_dict(plan.as_dict())
+            self.assertEqual(saved.reductions["A"].boundary_caps, item.boundary_caps)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "boundary.dspf"
+                path.write_text(source, encoding="utf-8")
+                text = netlist.render_reduced_dspf(path, saved.reductions)
+            self.assertEqual(text.count("Cc_boundary_"), 2)
+            self.assertIn("Rkeep B B:int 20", text)
+            self.assertNotIn("Cc3 B:int A", text)
+            self.assertAlmostEqual(self.build(text).reductions["B"].total_c, 3e-15, delta=1e-25)
+            with mock.patch.object(Path, "write_text") as write:
+                with self.assertRaisesRegex(Exception, "boundary couplings"):
+                    spice.write_spectre(saved, {}, "demo", "unused.scs")
+                write.assert_not_called()
+
+    def test_ground_reference_and_distributed_ground_cc_share_a_name(self):
+        source = ('*|GROUND_NET VSS\n*|NET A 3f\n*|P (A)\nCg1 A VSS 1f\n'
+                  '*|NET VSS 6f\n*|P (VSS)\nR1 VSS VSS:1 10\n'
+                  'Cg2 VSS:1 VSS 4f\nCc1 VSS A 2f\n')
+        plan = self.build(source)
+        for name, cg in (("A", 1e-15), ("VSS", 4e-15)):
+            self.assertAlmostEqual(plan.reductions[name].c_ground, cg, delta=1e-25)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ground.dspf"
+            path.write_text(source, encoding="utf-8")
+            again = self.build(netlist.render_reduced_dspf(path, plan.reductions))
+        self.assertAlmostEqual(again.reductions["VSS"].total_c, 6e-15, delta=1e-25)
+
+    def test_writer_rejects_broken_budget_before_reading_source(self):
+        from pex88.reduction import netlist
+        from pex88.util import ToolError
+
+        plan = self.build(self.circuit())
+        plan.reductions["A"].c_nodes = {"A": 2e-15}
+        with self.assertRaisesRegex(ToolError, r'reduced Cg [+] CC does not close'):
+            netlist.render_reduced_dspf(plan.source, plan.reductions)
+
 class PinParsing(unittest.TestCase):
     def test_instance_and_pin_are_kept(self):
         text = """*|DSPF 1.5
@@ -408,8 +513,12 @@ R1 Y M0:d 10
             service.clear_plan_cache()
             service.build_plan_cached(job)
             path = Path(job["task_dir"]) / "demo.dspf"
+            import os
+
+            stamp = path.stat()
             path.write_text(self.DSPF.replace("R1 Y M0:d 10", "R1 Y M0:d 20"),
                             encoding="utf-8")
+            os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
             service.clear_plan_cache()
             again = service.build_plan_cached(job)
         self.assertFalse(again.cache_hit)

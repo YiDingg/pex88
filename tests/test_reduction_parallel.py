@@ -12,7 +12,7 @@ DSPF = """*|DSPF 1.5
 *|DESIGN demo
 *|GROUND_NET VSS
 .subckt demo A B C VSS
-*|NET A 2f
+*|NET A 1f
 *|P (A B 0.0 1.0 2.0)
 *|I (M0:d M0 d B 0.0 1.0 2.0)
 Cg_a A VSS 1f

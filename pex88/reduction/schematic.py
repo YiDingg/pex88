@@ -101,6 +101,7 @@ def create_rc_view(job, plan, cfg=None, view_name=None, lib=None, cell=None,
     already-written ``reduced.dspf``; otherwise this function writes one under
     ``<task>/reduction/``.
     """
+    netlist.validate_cap_budget(plan.reductions)
     if not plan.reductions:
         raise ToolError("no net was reduced; nothing to generate")
     task = Path(job.get("task_dir") or "")
@@ -142,6 +143,7 @@ def create_schematic(job, plan, cfg=None, view_name=None, lib=None, cell=None,
     cdslib = cdslib or spec.get("cdslib")
     if not lib or not cell or not cdslib:
         raise ToolError("schematic generation needs library, cell and cds.lib")
+    netlist.validate_cap_budget(plan.reductions)
     if not plan.reductions:
         raise ToolError("no net was reduced; nothing to draw")
     task = Path(job.get("task_dir") or "")

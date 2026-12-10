@@ -6,9 +6,9 @@
 
 ```text
 /opt/pex88/
-├── current -> v0.6.34
-├── v0.6.33/            上一版，保留用于回滚
-├── v0.6.34/            当前安装
+├── current -> v0.9.0
+├── v0.8.9/            上一版，保留用于回滚
+├── v0.9.0/            当前安装
 └── pex88_kb/           共享问题库
 ```
 
@@ -16,15 +16,9 @@
 
 ## 2. ACL
 
-```bash
-chmod -R u=rwX,g=rX,o= /opt/pex88
-setfacl -R  -m u:user1:rX,u:user2:rX /opt/pex88
-setfacl -R -d -m u:user1:rX,u:user2:rX /opt/pex88
-setfacl -R  -m u:user1:rwX,u:user2:rwX /opt/pex88/pex88_kb
-chmod 1770 /opt/pex88/pex88_kb/inbox
-```
+部署脚本从显式 `admins` 与非空 `accounts` 授权读取名单，为新版本和站点配置应用读权限，并以各用户身份检查版本和入口。共享 KB 只在 `inbox/` 授予写权限。历史版本和既有 ACL 不会自动撤销；收紧权限时需由管理员单独核查。
 
-不要用 Unix 组做权限；以 ACL 为准。
+Web 的 Restart 与命令行 `pex88 restart` 共用运行中服务的队列守卫。任务排队、运行、取消中、收尾中或自动降阶计划运行中时拒绝重启。从旧版首次升级时，等任务结束后停止旧服务，再用 `pex88 restart` 启动新版。
 
 ## 3. 账号接入
 
@@ -99,7 +93,7 @@ pgrep -af "pex88.py serve"
 | `kb/...` | 共享问题库 |
 | `site/...` | `site/access.yaml` |
 
-通过 `atomic_write_json()` 的写入会自动留旧版本；token 与旧键迁移单独调用
+通过 `atomic_write_json()` 的写入会自动留旧版本；token 写入单独调用
 同一个函数。内容没变就跳过，重复保存不占空间。
 
 ```bash
@@ -107,7 +101,7 @@ pex88 backup status                      # 对象数、份数、体积、最新�
 pex88 backup list --key config.json      # 某个对象的全部快照
 pex88 backup snapshot --all --reason manual
 pex88 backup snapshot --site --reason policy-edit   # 改 access.yaml 前先跑一次
-pex88 backup restore --key config.json --stamp 20261210-031000
+pex88 backup restore --key config.json --stamp 20261210-031000-0001
 pex88 backup prune --days 360
 ```
 
@@ -130,6 +124,8 @@ pex88 status            # backup_ok / backup_reasons / backup_heartbeat 三个�
 恢复前会先把当前版本留成 `before-restore`，所以恢复错了还能再回退。
 任务元数据、任务目录、OA 视图与缓存不在范围内: 它们可重造，或体积太大
 不适合每次写入都拷一份。
+
+由管理员运行 `tools/install_backup_cron.sh` 为策略内账号安装每日基线；`tools/install_offsite_export.sh` 安装每周导出。全量心跳记录成功覆盖键 (包括无需重复复制的键)，`--site` 不更新全量心跳。恢复只接受注册的普通对象，先保留当前版本再原子替换。异地包只在逐账号心跳、共享备份根及包内成员核验通过后交付；需在目标主机另行验收。
 
 ## 9. 主机与工艺 profile
 

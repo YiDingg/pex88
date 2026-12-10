@@ -22,8 +22,9 @@ pex88 restart
 pex88 url
 ```
 
-`pex88 url` prints the local URL with the token. Open it in a browser on the
-VNC desktop, or forward the port over SSH.
+`pex88 url` prints the local Web address without a credential. Paste the token
+from the displayed token-file path into the browser prompt; the service
+exchanges it for an HttpOnly cookie and removes it from the address bar.
 
 ## 3. Load the Virtuoso menu (optional)
 

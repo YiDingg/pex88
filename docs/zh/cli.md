@@ -63,7 +63,7 @@ pex88 run --technology t28 --cell INV_X2 \
 | `--lvs-virtual-connect` | `off`、`power_ground` (默认)、`all_nets` |
 | `--lvs-filter` | 追加 LVS FILTER，例如 `egncap OPEN` |
 | `--auto-schrc-plan` | DSPF 任务完成后自动生成默认 RC plan |
-| `--wait` / `--timeout` | 在当前进程运行并限制等待时间 |
+| `--wait` / `--timeout` | 在当前进程运行提参。到达超时后请求取消并等待回收。超时仅约束提参阶段。 |
 
 ## 4. `batch`
 
@@ -105,7 +105,7 @@ pex88 triage --since 30          # 汇总共享收件箱的失败
 pex88 help --list                # 列出已知原因
 pex88 help calibre_rule_compile  # 查看一条原因与修复
 pex88 detect --cdl INV_X2.cdl    # 检测引脚与电源地网
-pex88 url                        # 带 token 的 Web 地址
+pex88 url                        # 本地 Web 地址与 token 文件路径
 pex88 restart                    # 重启本账号服务
 pex88 backup status              # 存了什么、多少份、多大
 pex88 backup list --key token    # 某个对象的全部快照

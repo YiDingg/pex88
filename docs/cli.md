@@ -37,7 +37,7 @@ finishes.
 | `detect` | Detect pins and power nets from a CDL |
 | `setup` | Create/repair the per-user config, token and port |
 | `restart` | Restart this user's Web service |
-| `url` | Print the Web URL including the token |
+| `url` | Print the local Web address and token file path; enter the token at the browser prompt |
 | `show` | Print one config value |
 | `backup` | Snapshot, list, restore or prune the small state files |
 | `compare` | Decide whether two DSPF/SPF netlists are the same circuit |
@@ -68,7 +68,7 @@ pex88 run --technology t28 --cell INV_X2 \
 | `--lvs-virtual-connect` | `off`, `power_ground` (default), `all_nets` |
 | `--lvs-filter` | Opt-in LVS FILTER line, for example `egncap OPEN` |
 | `--auto-schrc-plan` | Build the default RC plan after a DSPF job |
-| `--wait` / `--timeout` | Run in this process and bound the wait |
+| `--wait` / `--timeout` | Run extraction locally. At the timeout, request cancellation and wait for cleanup. The timeout applies to extraction only. |
 
 ## 4. `batch`
 
@@ -114,7 +114,7 @@ pex88 triage --since 30          # group shared-inbox failures
 pex88 help --list                # list known causes
 pex88 help calibre_rule_compile  # one cause and its fix
 pex88 detect --cdl INV_X2.cdl    # pins and power nets
-pex88 url                        # Web address with token
+pex88 url                        # local Web address and token file path
 pex88 restart                    # restart this account's service
 pex88 backup status              # what is stored, how many, how large
 pex88 backup list --key token    # every snapshot of one object

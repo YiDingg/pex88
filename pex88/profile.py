@@ -39,6 +39,7 @@ _TECH_CACHE = {}
 _HOST_CACHE = {}
 
 
+
 def _read_doc(path):
     """Read one YAML/JSON document; YAML needs PyYAML, JSON always works."""
     path = Path(path)
@@ -497,6 +498,14 @@ def tool_version(command, args=None, timeout=20):
 ACCESS_FILE = "access.yaml"
 
 
+def _config_dir():
+    return Path(os.environ.get("PEX88_CONFIG_DIR") or CONFIG_DIR)
+
+
+def _site_dir():
+    return Path(os.environ.get("PEX88_SITE") or SITE_DIR)
+
+
 _SITE_PATHS_CACHE = {}
 
 
@@ -520,20 +529,59 @@ def site_paths():
     return data
 
 
+def _validate_access_policy(policy):
+    """Reject malformed policy data instead of silently broadening access."""
+    if not isinstance(policy, dict):
+        raise ToolError("access policy must be a mapping")
+    if policy.get("default_policy") != "deny":
+        raise ToolError("access policy default_policy must be deny")
+    admins = policy.get("admins", [])
+    accounts = policy.get("accounts", {})
+    if isinstance(admins, (str, bytes)) or not isinstance(admins, list) or \
+            any(not isinstance(name, str) or not name for name in admins):
+        raise ToolError("access policy admins must be a list of account names")
+    if not isinstance(accounts, dict):
+        raise ToolError("access policy accounts must be a mapping")
+    for account, techs in accounts.items():
+        if (not isinstance(account, str) or not account or
+                not isinstance(techs, list) or
+                any(not isinstance(item, str) for item in techs)):
+            raise ToolError("access policy accounts must map names to technology lists")
+    return policy
+
+
 def load_access():
-    """Site visibility policy: package default, site override wins."""
-    data = {"default_policy": "allow", "admins": [], "accounts": {}}
+    """Load technology policy; missing or invalid policy always fails closed."""
     override = os.environ.get("PEX88_ACCESS_FILE")
-    if override:
-        path = Path(override).expanduser()
-        if path.is_file():
-            data = deep_merge(data, _cached(_HOST_CACHE, path))
-        return data
-    for folder in (CONFIG_DIR, SITE_DIR):
-        path = Path(folder) / ACCESS_FILE
-        if path.is_file():
-            data = deep_merge(data, _cached(_HOST_CACHE, path))
-    return data
+    config_dir, site_dir = _config_dir(), _site_dir()
+    candidates = ([Path(override).expanduser()] if override else
+                  [config_dir / ACCESS_FILE, site_dir / ACCESS_FILE])
+    policy = {"default_policy": "deny", "admins": [], "accounts": {}}
+    found = False
+    for path in candidates:
+        try:
+            path.stat()
+        except FileNotFoundError:
+            if override or path == candidates[0]:
+                raise ToolError("access policy unavailable: %s" % path)
+            continue
+        except OSError as exc:
+            raise ToolError("access policy unavailable: %s" % path) from exc
+        found = True
+        try:
+            loaded = _validate_access_policy(_read_doc(path))
+        except Exception as exc:
+            raise ToolError("access policy invalid: %s: %s" % (path, exc)) from exc
+        # The package's built-in policy is the baseline; site overrides may
+        # alter grants but are never permitted to weaken the default denial.
+        requested_default = loaded.get("default_policy", "deny")
+        if requested_default != "deny":
+            raise ToolError("access policy default_policy must be deny")
+        policy = deep_merge(policy, loaded)
+        policy["default_policy"] = "deny"
+    if not found:
+        raise ToolError("no access policy found; refusing technology access")
+    return _validate_access_policy(policy)
 
 
 def allowed_technologies(cfg, account=None, host=None):

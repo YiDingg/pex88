@@ -35,6 +35,9 @@ stages:
   - {id: extract, label: xACT extract}
 settings:
   tech_lib: tsmcN12
+  output_suffixes:
+    cworst:
+      dspf: ["_CCworst"]
   deck: ${pdk.t12}/09_pdk_fullcustom/N12FFC/PDK/Calibre/lvs/calibre.lvs
   corner_root: ${pdk.t12}/04_rc_extraction/xact_1.0p2a
   ba_mapping: ${pdk.t12}/03_device_models/tn12crsp002c1_1_0c/DFM_LVS_RC_CALIBRE_N12FFCplus_1p10m_ALRDL.v1.0c_all/profile/CALIBRE_FLOW/BA_mapping

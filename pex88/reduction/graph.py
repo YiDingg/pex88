@@ -5,10 +5,13 @@ from the viewer's summary model: reduction needs every R/C element, not just
 the aggregate metrics.
 """
 
+import math
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
 from ..parasitics.model import NetData
+from ..util import ToolError
 
 
 @dataclass
@@ -70,7 +73,99 @@ def _add_node(nodes, index, name):
         nodes.append(name)
 
 
-def build(net: NetData, ground_net: str = "", node_net=None):
+def cap_close(a, b):
+    # NET headers are independently rounded by the extractor.
+    return math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-24)
+
+
+def _reference(node, ground_net, kind):
+    # Calibre can use the same name for the Cg reference and a physical
+    # distributed ground node. An explicit Cc to that name is a real CC.
+    return not node or node == "0" or (node == ground_net and kind != "couple")
+
+
+def _owner(node, node_net):
+    return node_net.get(node) or node_net.get(node.split(":", 1)[0])
+
+
+def _cap_endpoints(a, b, ground, kind):
+    if b and _reference(a, ground, kind) and not _reference(b, ground, kind):
+        return b, a
+    return a, b
+
+
+def cap_inventory(parsed, ground, technology=""):
+    """Reconcile physical capacitance against the per-net DSPF declaration.
+
+    For StarRC SPF and Calibre DSPF, validate this convention: one full
+    physical cross-net capacitor contributes to each endpoint net. A copy
+    in each endpoint section is one record, with same-section multiplicity
+    preserved. Other vendor/header conventions require separate evidence.
+    """
+    label = technology or parsed.meta.vendor or "unknown backend"
+    for warning in parsed.warnings:
+        if warning.startswith(("Bad capacitor", "Ignored capacitor", "Bad net capacitance", "Malformed *|NET")):
+            raise ToolError("Capacitance budget unresolved (%s): %s" % (label, warning))
+    node_net = {**{name: name for name in parsed.nets}, **parsed.node_net}
+    for name, net in parsed.nets.items():
+        # Use connectivity and annotations before capacitor ordering.
+        for a, b, _ in net.resistors:
+            node_net.setdefault(a, name)
+            node_net.setdefault(b, name)
+        for node in (*net.terminals, *net.subnodes):
+            node_net.setdefault(node, name)
+
+    def owner(node):
+        return _owner(node, node_net)
+
+    local = defaultdict(list)
+    records = defaultdict(lambda: defaultdict(Counter))
+    for name, net in parsed.nets.items():
+        for a, b, value, kind in net.capacitors:
+            if value == 0:
+                continue
+            if not math.isfinite(value) or value < 0:
+                raise ToolError("Capacitance budget mismatch (%s) on %s: invalid element value" % (label, name))
+            a, b = _cap_endpoints(a, b, ground, kind)
+            if _reference(b, ground, kind):
+                if a and owner(a) not in (None, name):
+                    raise ToolError("Capacitance budget unresolved (%s) on %s: misplaced ground capacitor %s-%s" % (label, name, a, b))
+                local[name].append(value)
+                continue
+            left, right = owner(a), owner(b)
+            if right == name and left in (None, name):
+                local[name].append(value)
+                continue
+            if not left or not right or left == right or name not in (left, right):
+                raise ToolError("Capacitance budget mismatch (%s) on %s: unresolved capacitor %s-%s" % (label, name, a, b))
+            ends = tuple(sorted(((left, a), (right, b))))
+            records[ends][name][float(format(value, ".15g"))] += 1
+
+    external = defaultdict(list)
+    for ((left, a), (right, b)), sections in sorted(records.items()):
+        copies = list(sections.values())
+        if len(copies) == 2 and copies[0] != copies[1]:
+            raise ToolError("Capacitance budget mismatch (%s) on %s/%s: conflicting cross-net capacitor records" % (label, left, right))
+        for value, count in sorted(copies[0].items()):
+            external[left].extend((a, b, value, right) for _ in range(count))
+            external[right].extend((b, a, value, left) for _ in range(count))
+
+    totals = {}
+    for name, net in parsed.nets.items():
+        actual = math.fsum(local[name]) + math.fsum(v for _, _, v, _ in external[name])
+        if net.total_c_declared and not cap_close(net.total_c, actual):
+            raise ToolError("Capacitance budget mismatch (%s) on %s: NET %.9g F, elements %.9g F" % (
+                label, name, net.total_c, actual))
+        totals[name] = actual
+    return node_net, totals, external
+
+
+def graph_couplings(records):
+    return [(a, b, value) for a, b, value, _ in records]
+
+
+def build(net: NetData, ground_net: str = "", node_net=None,
+          source_total=None, external_caps=None):
     """Convert ``NetData`` into an :class:`RCGraph`.
 
     ``node_net`` maps every DSPF node to its net name, so a capacitor whose
@@ -101,13 +196,19 @@ def build(net: NetData, ground_net: str = "", node_net=None):
     c_couple = []
     external = []
     for a, b, value, kind in net.capacitors:
+        a, b = _cap_endpoints(a, b, ground_net, kind)
         if value <= 0:
             warnings.append("skipped non-positive capacitor on %s" % a)
             continue
+        if external_caps is not None and not _reference(b, ground_net, kind):
+            owner_a = _owner(a, node_net)
+            owner_b = _owner(b, node_net)
+            if (owner_a and owner_a != net.name) or (owner_b and owner_b != net.name):
+                continue
         if a not in index:
             _add_node(nodes, index, a)
         ia = index[a]
-        if not b or b == ground_net:
+        if _reference(b, ground_net, kind):
             c_ground.append((ia, value))
             continue
         owner = node_net.get(b)
@@ -144,8 +245,10 @@ def build(net: NetData, ground_net: str = "", node_net=None):
         terminals = [n for n, _ in sorted(degree.items(), key=lambda kv: -kv[1])[:2]]
         warnings.append("no *|I/*|P terminals; used highest-degree nodes")
 
-    total = net.total_c
-    if total <= 0:
+    if external_caps is not None:
+        external = external_caps
+    total = source_total if source_total is not None else net.total_c
+    if source_total is None and total <= 0:
         total = sum(v for _, _, v, _ in net.capacitors)
     if not nodes:
         warnings.append("empty net")

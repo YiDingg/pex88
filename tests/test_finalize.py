@@ -28,8 +28,8 @@ class Finalize(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_success_trims_svdb_temp_sim_and_log(self):
-        stats = _finalize_task(self.job)
-        self.assertEqual(stats, {"files": 1, "bytes": 10})
+        result = _finalize_task(self.job)
+        self.assertEqual(result, {"svdb_stats": {"files": 1, "bytes": 10}, "cleanup_warnings": []})
         self.assertFalse((self.root / "lvs" / "svdb").exists())
         self.assertFalse((self.root / ".dspf2oa_rc").exists())
         self.assertFalse((self.root / "sim").exists())

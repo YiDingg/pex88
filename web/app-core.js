@@ -66,7 +66,7 @@ function esc(s) {
 }
 
 async function api(path, opts) {
-  const res = await fetch(path, opts);
+  const res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts || {}));
   const text = await res.text();
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { error: text }; }
@@ -129,10 +129,11 @@ async function restartService() {
   const btn = $("restart-btn");
   const info = await refreshMemory();
   const busy = info ? (info.running_jobs || 0) + (info.queued_jobs || 0) : 0;
-  const msg = busy
-    ? busy + " task(s) are running or queued. Extraction subprocesses keep " +
-      "running; this page reloads when the service is back.\n\nRestart PEX88?"
-    : "Restart the PEX88 web service? This page reloads when it is back.";
+  if (busy) {
+    setMsg("Restart is available when all extraction jobs finish.", "error");
+    return;
+  }
+  const msg = "Restart the PEX88 web service? This page reloads when it is back.";
   if (!window.confirm(msg)) return;
   btn.disabled = true;
   btn.textContent = "Restarting…";
@@ -157,7 +158,8 @@ async function restartService() {
       return;
     }
     try {
-      await api("/api/config");
+      const current = await api("/api/memory");
+      if (info && current.pid === info.pid) return;
       clearInterval(timer);
       location.reload();
     } catch (e) { /* still down */ }

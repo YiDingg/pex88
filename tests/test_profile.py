@@ -214,7 +214,47 @@ class Access(unittest.TestCase):
             self.assertEqual(technologies.public_technologies(cfg, "nobody"),
                              [])
 
-    def test_site_override_file_wins(self):
+    def test_missing_primary_policy_fails_closed_even_if_site_policy_exists(self):
+        site = Path(tempfile.mkdtemp(prefix="pex88-site-policy-only-"))
+        (site / "access.yaml").write_text(
+            "default_policy: deny\naccounts: {reader: [t28]}\n", encoding="utf-8")
+        empty_config = Path(tempfile.mkdtemp(prefix="pex88-empty-config-"))
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": ""}):
+            with mock.patch.object(profile, "CONFIG_DIR", empty_config):
+                with mock.patch.object(profile, "SITE_DIR", site):
+                    with self.assertRaisesRegex(ToolError, "access policy unavailable"):
+                        profile.load_access()
+
+    def test_non_deny_policy_rejected(self):
+        policy = Path(tempfile.mkdtemp(prefix="pex88-policy-open-")) / "access.yaml"
+        policy.write_text("default_policy: allow\nadmins: [intruder]\naccounts: {}\n",
+                          encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": str(policy)}):
+            with self.assertRaisesRegex(ToolError, "must be deny"):
+                profile.load_access()
+
+    def test_malformed_accounts_rejected(self):
+        policy = Path(tempfile.mkdtemp(prefix="pex88-policy-malformed-")) / "access.yaml"
+        policy.write_text("default_policy: deny\naccounts: [user1, user2]\n",
+                          encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": str(policy)}):
+            with self.assertRaisesRegex(ToolError, "accounts must be a mapping"):
+                profile.load_access()
+
+    def test_missing_access_override_fails_closed(self):
+        missing = str(Path(tempfile.mkdtemp(prefix="pex88-missing-policy-")) / "missing.yaml")
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": missing}):
+            with self.assertRaisesRegex(ToolError, "access policy unavailable"):
+                profile.load_access()
+
+    def test_access_cache_refreshes_when_size_changes(self):
+        policy = Path(tempfile.mkdtemp(prefix="pex88-policy-cache-")) / "access.json"
+        policy.write_text('{"default_policy":"deny","admins":[],"accounts":{}}', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PEX88_ACCESS_FILE": str(policy)}):
+            self.assertEqual(profile.load_access()["accounts"], {})
+            policy.write_text('{"default_policy":"deny","admins":[],"accounts":{"guest":["t28"]}}', encoding="utf-8")
+            self.assertEqual(profile.load_access()["accounts"], {"guest": ["t28"]})
+
         site = Path(tempfile.mkdtemp(prefix="pex88-site-"))
         (site / "access.yaml").write_text(
             "default_policy: deny\naccounts:\n  user2: [gf22]\n",

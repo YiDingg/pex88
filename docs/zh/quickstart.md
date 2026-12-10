@@ -20,8 +20,7 @@ pex88 restart
 pex88 url
 ```
 
-`pex88 url` 会打印带 token 的本地地址。在 VNC 桌面的浏览器中打开，或通过
-SSH 端口转发访问。
+`pex88 url` 打印不含凭据的本地 Web 地址。将输出中 token 文件路径对应的 token 粘贴到浏览器提示中；服务会将其交换为 HttpOnly cookie，并从地址栏清除凭据。
 
 ## 3. 加载 Virtuoso 菜单 (可选)
 

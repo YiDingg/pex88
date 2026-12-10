@@ -4,6 +4,7 @@ import csv
 import gzip
 import hashlib
 import json
+import math
 import os
 import threading
 import time
@@ -15,7 +16,7 @@ from ..parasitics import dspf
 from ..parasitics import metrics as parasitics_metrics
 from ..log import warn
 from ..parasitics import service as parasitics
-from ..util import ToolError, now_iso
+from ..util import ToolError, now_iso, try_file_lock
 from . import core, graph, netlist
 
 # The auto plan written after an extraction uses exactly the schrc dialog's
@@ -80,7 +81,9 @@ class ReductionPlan:
             "source_c": sum(n.total_c for n in self.reductions.values()),
             "reduced_c": sum(n.c_ground for n in self.reductions.values())
                          + sum(c for n in self.reductions.values()
-                               for _, c in n.couplings),
+                               for _, c in n.couplings)
+                         + sum(c for n in self.reductions.values()
+                               for _, _, c, _ in n.boundary_caps),
             "r_branches": sum(
                 (len(n.branch_r) if n.branch_r else len(n.r_edges))
                 for n in self.reductions.values()),
@@ -174,7 +177,7 @@ class ReductionPlan:
         )
 
 
-PLAN_CACHE_VERSION = 3
+PLAN_CACHE_VERSION = 6
 PLAN_CACHE_SUFFIX = ".json.gz"
 APPLIED_FILE = "applied.json"
 _APPLIED_LOCK = threading.Lock()
@@ -195,22 +198,22 @@ def _cache_name(options):
 
 
 def plan_cache_path(job, options):
-    task = Path(job.get("task_dir") or "")
-    if not task.is_dir():
+    task_dir = job.get("task_dir")
+    if not task_dir or not Path(task_dir).is_dir():
         return None
-    return task / "reduction" / _cache_name(options)
+    return Path(task_dir) / "reduction" / _cache_name(options)
 
 
 def _source_stamp(job):
     source = parasitics.discover(job)
-    try:
-        stat = source.stat()
-        return str(source), stat.st_mtime_ns, stat.st_size
-    except OSError:
-        return str(source), 0, 0
+    stat = source.stat()
+    digest = _file_sha256(source, limit=None)
+    if not digest:
+        raise ToolError("Could not fingerprint source netlist: %s" % source)
+    return str(source), stat.st_mtime_ns, stat.st_size, digest
 
 
-def load_plan_cache(job, options):
+def load_plan_cache(job, options, *, source_stamp=None):
     """Load a persisted plan, returning ``None`` when it is absent or stale."""
     path = plan_cache_path(job, options)
     if not path or not path.is_file():
@@ -225,10 +228,10 @@ def load_plan_cache(job, options):
         return None
     if data.get("options") != options:
         return None
-    source, mtime, size = _source_stamp(job)
+    source, mtime, size, digest = source_stamp or _source_stamp(job)
     stamp = data.get("source") or {}
     if (stamp.get("path") != source or stamp.get("mtime_ns") != mtime
-            or stamp.get("size") != size):
+            or stamp.get("size") != size or stamp.get("sha256") != digest):
         return None
     try:
         plan = ReductionPlan.from_dict(data.get("plan") or {})
@@ -241,19 +244,19 @@ def load_plan_cache(job, options):
     return plan
 
 
-def save_plan_cache(job, plan, options):
+def save_plan_cache(job, plan, options, *, source_stamp=None):
     """Persist a plan atomically; cache failures never break generation."""
     path = plan_cache_path(job, options)
     if not path:
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
-    source, mtime, size = _source_stamp(job)
+    source, mtime, size, digest = source_stamp or _source_stamp(job)
     payload = {
         "cache_version": PLAN_CACHE_VERSION,
         "pex88_version": __version__,
         "created": plan.created or now_iso(),
         "elapsed_sec": plan.elapsed_sec,
-        "source": {"path": source, "mtime_ns": mtime, "size": size},
+        "source": {"path": source, "mtime_ns": mtime, "size": size, "sha256": digest},
         "options": options,
         "plan": plan.as_dict(),
     }
@@ -470,79 +473,35 @@ def delete_plan_cache(job, name):
         raise ToolError("plan file not found: %s" % name)
     path.unlink()
     _clear_applied(job, name)
-    for key in list(_PLAN_CACHE):
-        if key and key[0] == (job.get("id") or ""):
-            _PLAN_CACHE.pop(key, None)
+    with _PLAN_CACHE_LOCK:
+        for key in list(_PLAN_CACHE):
+            if key[0] == (job.get("id") or ""):
+                _PLAN_CACHE.pop(key, None)
     return path
 
 
-def _pair_couplings(reductions, node_net):
-    """Collect cross-net coupling capacitors, aggregated by net pair.
-
-    A DSPF may repeat the same physical capacitor in both net sections.  Node
-    pairs are de-duplicated with ``max`` first, then summed per net pair so
-    the generated schematic has one CC per victim/aggressor pair.
-    """
-    raw = {}
-    for name, reduction in reductions.items():
-        for node_a, node_b, value in reduction.external_caps:
-            other = node_net.get(node_b)
-            if not other or other == name or other not in reductions:
-                continue
-            if value <= 0:
-                continue
-            low, high = sorted((name, other))
-            key = (low, high, tuple(sorted((node_a, node_b))))
-            old = raw.get(key)
-            if old is None or value > old:
-                raw[key] = value
+def _pair_couplings(external, reductions):
+    """Aggregate reduced pairs and preserve all physical boundary capacitors."""
     pairs = {}
-    for (low, high, _), value in raw.items():
-        pairs[(low, high)] = pairs.get((low, high), 0.0) + value
+    for name, item in sorted(reductions.items()):
+        for a, b, value, other in external.get(name, ()):
+            if other not in reductions:
+                item.boundary_caps.append((a, b, value, other))
+            elif name < other:
+                key = (name, other)
+                pairs[key] = pairs.get(key, 0.0) + value
     return pairs
 
 
 def _set_ground_total(net, target):
-    """Scale the grounded capacitance so ground + CC equals the net total."""
-    net.c_ground = max(0.0, target)
-    if net.c_nodes:
-        total = sum(net.c_nodes.values())
-        if total > 0:
-            factor = net.c_ground / total
-            net.c_nodes = {node: value * factor for node, value in net.c_nodes.items()}
-        elif net.c_ground > 0:
-            net.c_nodes = {net.star: net.c_ground}
-
-
-def _add_ground(net, value):
-    """Put unselected external coupling back on the grounded C."""
-    if value <= 0:
-        return
-    if net.c_nodes:
-        node = max(net.c_nodes, key=lambda n: net.c_nodes[n])
-        net.c_nodes[node] += value
-        net.c_ground = sum(net.c_nodes.values())
+    """Redistribute synthesized ground capacitance without changing its sum."""
+    net.c_ground = target
+    total = math.fsum(net.c_nodes.values())
+    if total > 0 and target > 0:
+        factor = target / total
+        net.c_nodes = {node: value * factor for node, value in net.c_nodes.items()}
     else:
-        net.c_ground += value
-
-
-def _drop_ground(net, value):
-    """Remove selected coupling capacitance from a net's grounded C."""
-    if value <= 0:
-        return
-    if net.c_nodes:
-        remaining = value
-        for node in sorted(net.c_nodes, key=lambda n: -net.c_nodes[n]):
-            take = min(net.c_nodes[node], remaining)
-            net.c_nodes[node] -= take
-            remaining -= take
-            if remaining <= 1e-30:
-                break
-        net.c_ground = sum(net.c_nodes.values())
-    else:
-        net.c_ground = max(0.0, net.c_ground - value)
-    if net.c_ground <= 0.0:
-        net.warnings.append("ground C clamped after coupling selection")
+        net.c_nodes = {net.star: target} if target > 0 else {}
 
 
 def _select_couplings(pairs, reductions, kcc):
@@ -560,11 +519,8 @@ def _select_couplings(pairs, reductions, kcc):
             continue
         items.sort(key=lambda item: -item[0] / max(net.total_c, 1e-30)
                    * max(net.r_path, 1e-30))
-        chosen = items[:max(1, int(kcc))]
+        chosen = items[:max(0, int(kcc))]
         selected.update((victim, other) for _, other in chosen)
-        total_external = sum(c for c, _ in items)
-        coverage[victim] = (sum(c for c, _ in chosen) / total_external
-                            if total_external > 0 else 1.0)
 
     # Apply each pair once, subtracting the shared coupling from both nets.
     applied = []
@@ -577,15 +533,19 @@ def _select_couplings(pairs, reductions, kcc):
         ra.couplings.append((b, value))
         rb.couplings.append((a, value))
         applied.append((a, b, value))
-    # Set the grounded C from the source total and the CCs actually kept.
-    # This keeps source_c == ground C + coupling C for every net, whether the
-    # original DSPF listed a coupling once or in both net sections.
     for net in reductions.values():
-        selected = sum(c for _, c in net.couplings)
-        target = max(0.0, net.total_c - selected)
-        _set_ground_total(net, target)
-        if selected > net.total_c > 0:
-            net.warnings.append("selected CC exceeds total C; ground C clamped")
+        retained = math.fsum(c for _, c in net.couplings) + math.fsum(
+            c for _, _, c, _ in net.boundary_caps)
+        target = net.total_c - retained
+        if target < 0 and not graph.cap_close(retained, net.total_c):
+            raise ToolError("Capacitance budget mismatch on %s: retained CC %.9g F exceeds source %.9g F" % (
+                net.name, retained, net.total_c))
+        _set_ground_total(net, max(0.0, target))
+    netlist.validate_cap_budget(reductions)
+    # The final union can include pairs chosen by the opposite endpoint.
+    for name, items in by_victim.items():
+        coverage[name] = (math.fsum(c for _, c in reductions[name].couplings)
+                          / math.fsum(c for c, _ in items))
     return applied, coverage
 
 
@@ -643,7 +603,7 @@ def _finish_item(name, net, item, reductions, skipped, max_r_error):
 def _file_sha256(path, limit=256 * 1024 * 1024):
     """Content hash of the source DSPF; skipped above ``limit`` bytes."""
     try:
-        if Path(path).stat().st_size > limit:
+        if limit is not None and Path(path).stat().st_size > limit:
             return ""
         digest = hashlib.sha256()
         with open(path, "rb") as handle:
@@ -662,13 +622,8 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
     parsed = dspf.parse(path)
     parse_sec = time.perf_counter() - started
     ground = parsed.meta.ground_net or "VSS"
-    # The parser's node_net only contains *|NET/*|I/*|P nodes.  Cross-net
-    # capacitors point at ordinary internal nodes, so extend the map with
-    # every node of every net before deciding whether a Cc is external.
-    node_net = dict(parsed.node_net)
-    for net_name, net in parsed.nets.items():
-        for node in net.node_names():
-            node_net.setdefault(node, net_name)
+    technology = (job.get("spec") or {}).get("technology", "")
+    node_net, cap_totals, external = graph.cap_inventory(parsed, ground, technology)
     wanted = set(nets or [])
     items = [(name, net) for name, net in parsed.nets.items()
              if not wanted or name in wanted]
@@ -682,6 +637,8 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
     from . import parallel as parallel_reduction
     reduce_started = time.perf_counter()
     workers = parallel_reduction.resolve_processes(processes, total, process_cap)
+    if wanted:
+        workers = 1
     parallel_tried = workers > 1
     payload = None
     if workers > 1:
@@ -690,7 +647,7 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
                 path, ground,
                 {"kcc": kcc, "max_nodes": max_nodes,
                  "max_r_error": max_r_error, "algorithm": algorithm,
-                 "ground_mode": ground_mode},
+                 "ground_mode": ground_mode, "technology": technology},
                 workers, progress=progress)
         except Exception as exc:
             warnings.append("parallel plan failed (%s); ran serially" % exc)
@@ -716,7 +673,9 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
             try:
                 try:
                     item = core.reduce_graph(
-                        graph.build(net, ground_net=ground, node_net=node_net),
+                        graph.build(net, ground_net=ground, node_net=node_net,
+                                    source_total=cap_totals[name],
+                                    external_caps=graph.graph_couplings(external[name])),
                         kcc=kcc, max_nodes=max_nodes, max_r_error=max_r_error,
                         tick=tick, algorithm=algorithm, ground_mode=ground_mode,
                         is_ground=(name == ground))
@@ -740,7 +699,7 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
     coupling_started = time.perf_counter()
     if progress:
         progress(total, total, "selecting couplings")
-    pairs = _pair_couplings(reductions, node_net)
+    pairs = _pair_couplings(external, reductions)
     applied, coverage = _select_couplings(pairs, reductions, kcc)
     _make_stars_unique(reductions)
     for name, value in coverage.items():
@@ -790,72 +749,86 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
         execution={"workers": workers, "parallel": payload is not None,
                    "parallel_fallback": parallel_tried and payload is None},
         coupling={"applied_kcc": kcc, "coverage": coverage_stats,
-                  "pairs_applied": len(applied)})
+                  "pairs_applied": len(applied),
+                  "boundary_capacitors": sum(len(n.boundary_caps) for n in reductions.values()),
+                  "budget_status": "closed",
+                  "source_basis": "element sum; full physical CC per endpoint net"})
     plan.applied_couplings = applied
     return plan
 
 
 _PLAN_CACHE = {}
 _PLAN_CACHE_MAX = 2
+_PLAN_CACHE_LOCK = threading.Lock()
 
 
 def build_plan_cached(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
                       progress=None, algorithm="auto", ground_mode="rc",
-                      processes=0, process_cap=None):
-    """Build a plan once per job/options and reuse it for preview + generate.
-
-    The Web UI previews a plan and then generates a schematic from the same
-    plan.  A large block can take several minutes to reduce, so rebuilding it
-    on the second click would double the wait.  The cache is bounded and lives
-    in the Web process only; CLI commands keep calling ``build_plan`` directly.
-    """
-    source = parasitics.discover(job)
-    try:
-        stat = source.stat()
-        stamp = (str(source), stat.st_mtime_ns, stat.st_size)
-    except OSError:
-        stamp = (str(source), 0, 0)
-    key = (job.get("id") or "", stamp, int(kcc), int(max_nodes),
-           float(max_r_error), tuple(sorted(nets or [])),
-           algorithm or "auto", ground_mode or "rc")
-    if key in _PLAN_CACHE:
-        plan = _PLAN_CACHE[key]
-        plan.cache_hit = True
-        if progress:
-            total = len(plan.reductions) + len(plan.skipped)
-            progress(total, total, "cached")
-        return plan
+                      processes=0, process_cap=None, require_persisted=False):
+    """Share a cache build between automatic and manual plan requests."""
     options = _options_dict(kcc, max_nodes, nets, max_r_error,
                             algorithm=algorithm, ground_mode=ground_mode)
-    plan = load_plan_cache(job, options)
-    if plan is not None:
-        _PLAN_CACHE[key] = plan
-        while len(_PLAN_CACHE) > _PLAN_CACHE_MAX:
-            _PLAN_CACHE.pop(next(iter(_PLAN_CACHE)))
-        if progress:
-            total = len(plan.reductions) + len(plan.skipped)
-            progress(total, total, "cached (disk)")
+    path = plan_cache_path(job, options)
+    if require_persisted and path is None:
+        raise ToolError("The job has no directory for its plan cache")
+
+    def get_or_build():
+        stamp = _source_stamp(job)
+        key = (job.get("id") or "", stamp, _cache_name(options))
+        with _PLAN_CACHE_LOCK:
+            plan = _PLAN_CACHE.get(key)
+        # Automatic plans need a disk cache before job.json can say ready.
+        persisted = False
+        current = "cached"
+        if plan is None or require_persisted:
+            disk_plan = load_plan_cache(job, options, source_stamp=stamp)
+            if disk_plan is not None:
+                plan, persisted, current = disk_plan, True, "cached (disk)"
+        if plan is not None:
+            plan.cache_hit = True
+            if progress:
+                total = len(plan.reductions) + len(plan.skipped)
+                progress(total, total, current)
+        else:
+            started = time.time()
+            plan = build_plan(job, kcc=kcc, max_nodes=max_nodes, nets=nets,
+                              max_r_error=max_r_error, progress=progress,
+                              algorithm=algorithm, ground_mode=ground_mode,
+                              processes=processes, process_cap=process_cap)
+            if _source_stamp(job) != stamp:
+                raise ToolError("Source netlist changed while building the plan; retry")
+            plan.elapsed_sec = round(time.time() - started, 3)
+            plan.created = now_iso()
+            plan.cache_hit = False
+        if not persisted and (require_persisted or not plan.cache_hit):
+            persisted = save_plan_cache(job, plan, options, source_stamp=stamp) is not None
+        if require_persisted and not persisted:
+            raise ToolError("Could not save the automatic plan cache")
+        with _PLAN_CACHE_LOCK:
+            _PLAN_CACHE[key] = plan
+            while len(_PLAN_CACHE) > _PLAN_CACHE_MAX:
+                _PLAN_CACHE.pop(next(iter(_PLAN_CACHE)))
         return plan
-    started = time.time()
-    plan = build_plan(job, kcc=kcc, max_nodes=max_nodes, nets=nets,
-                      max_r_error=max_r_error, progress=progress,
-                      algorithm=algorithm, ground_mode=ground_mode,
-                      processes=processes, process_cap=process_cap)
-    plan.elapsed_sec = round(time.time() - started, 3)
-    plan.created = now_iso()
-    plan.cache_hit = False
-    _PLAN_CACHE[key] = plan
-    while len(_PLAN_CACHE) > _PLAN_CACHE_MAX:
-        _PLAN_CACHE.pop(next(iter(_PLAN_CACHE)))
-    save_plan_cache(job, plan, options)
-    return plan
+
+    if path is None:
+        return get_or_build()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(path.name + ".lock")
+    while True:
+        lease = try_file_lock(lock_path)
+        if lease is not None:
+            with lease:
+                return get_or_build()
+        time.sleep(0.1)
 
 
 def clear_plan_cache():
-    _PLAN_CACHE.clear()
+    with _PLAN_CACHE_LOCK:
+        _PLAN_CACHE.clear()
 
 
 def write_artifacts(plan, out_dir):
+    text = netlist.render_reduced_dspf(plan.source, plan.reductions, plan.ground_net)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "reduction.json").write_text(
@@ -863,8 +836,7 @@ def write_artifacts(plan, out_dir):
         encoding="utf-8")
     with (out / "reduced.dspf").open("w", encoding="utf-8",
                                      newline="\n") as handle:
-        handle.write(netlist.render_reduced_dspf(
-            plan.source, plan.reductions, plan.ground_net))
+        handle.write(text)
 
     with (out / "reduction.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)

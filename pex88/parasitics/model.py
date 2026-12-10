@@ -5,6 +5,7 @@ net, with capacitor/resistor tuples.  Aggregated metrics live in
 ``metrics.py`` so the parser can stay a pure format reader.
 """
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -43,6 +44,7 @@ class NetData:
     subnodes: List[str] = field(default_factory=list)
     pins: List[DspfPin] = field(default_factory=list)
     coords: Dict[str, Tuple[float, float]] = field(default_factory=dict)
+    total_c_declared: bool = False
     _terminal_seen: set = field(default_factory=set, repr=False)
     _subnode_seen: set = field(default_factory=set, repr=False)
     _pin_seen: set = field(default_factory=set, repr=False)
@@ -123,6 +125,7 @@ _SUFFIX = {
     "k": 1e3,
     "meg": 1e6,
     "g": 1e9,
+    "ohm": 1.0, "ohms": 1.0, "kohm": 1e3, "megohm": 1e6,
 }
 
 
@@ -166,7 +169,10 @@ def parse_value(text):
         raise ValueError("not a number: %s" % token)
     if suffix not in _SUFFIX:
         raise ValueError("unknown suffix %r in %s" % (suffix, token))
-    return value * _SUFFIX[suffix]
+    result = value * _SUFFIX[suffix]
+    if not math.isfinite(result):
+        raise ValueError("non-finite value: %s" % token)
+    return result
 
 
 def is_number(text):

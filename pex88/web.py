@@ -11,13 +11,13 @@ import stat
 import subprocess
 import threading
 import time
-import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, docs as docs_data, kb, preflight, profile, views
+from . import auto_plan
+from . import __version__, docs as docs_data, kb, preflight, profile, temperature, views
 from .parasitics import layout as parasitics_layout
 from .parasitics import service as parasitics
 from .reduction import core as reduction_core
@@ -31,6 +31,7 @@ from .config import (CORNER_CHOICES, CORNER_LABELS, LVS_VC_LABELS, LVS_VC_MODES,
 from .details import build_details, job_totals, step_log_stats
 from .export import export_cdl, export_lib, new_task_dir
 from .jobs import JobManager
+from .log import warn
 from .technologies import DEFAULT_TECHNOLOGY, public_technologies, technology
 from .util import ToolError, now_iso
 
@@ -115,18 +116,18 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _authorized(self):
-        """Token auth: accept ?token=... once, then keep an HttpOnly cookie."""
+        """Token auth via bootstrap header or cookie; never query-string token."""
         token = getattr(self.server, "token", "") or ""
         if not token:
             return True
-        qs = parse_qs(urlparse(self.path).query)
-        if hmac.compare_digest(qs.get("token", [""])[0], token):
+        supplied = self.headers.get("X-PEX88-Token", "")
+        if supplied and hmac.compare_digest(supplied, token):
             self._grant_cookie = True
             return True
         cookie = self.headers.get("Cookie") or ""
         for part in cookie.split(";"):
-            name, _, value = part.strip().partition("=")
-            if name == "pex88_token" and hmac.compare_digest(value, token):
+            name, sep, value = part.strip().partition("=")
+            if name == "pex88_token" and sep and hmac.compare_digest(value, token):
                 return True
         return False
 
@@ -207,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
         job = self.mgr.get(job_id)
         if not job:
             return self._send(404, {"error": "job not found"})
+        if not self.mgr.owns(job):
+            return self._send(403, {"error": "historical jobs are read-only"})
         if job.get("status") != "done":
             return self._send(409, {"error": "Parasitics are available only for completed jobs"})
         qs = parse_qs(u.query)
@@ -238,8 +241,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     offset = int(qs.get("offset", ["0"])[0] or 0)
                     limit = int(qs.get("limit", ["50"])[0] or 50)
-                except ValueError:
+                except (TypeError, ValueError):
                     return self._send(400, {"error": "offset and limit must be integers"})
+                if offset < 0 or limit < 1 or limit > 1000:
+                    return self._send(400, {"error": "offset must be >=0 and limit must be 1..1000"})
                 return self._send(200, parasitics.list_nets(
                     summary, offset=offset, limit=limit,
                     sort=qs.get("sort", ["c_total"])[0],
@@ -259,8 +264,10 @@ class Handler(BaseHTTPRequestHandler):
             if action == "coupling":
                 try:
                     limit = int(qs.get("limit", ["200"])[0] or 200)
-                except ValueError:
-                    limit = 200
+                except (TypeError, ValueError):
+                    return self._send(400, {"error": "limit must be an integer"})
+                if not 1 <= limit <= 1000:
+                    return self._send(400, {"error": "limit must be 1..1000"})
                 return self._send(200, parasitics.coupling_pairs(summary, limit))
             if action == "export":
                 kind = qs.get("type", ["nets"])[0]
@@ -286,10 +293,10 @@ class Handler(BaseHTTPRequestHandler):
 
         def as_int(name, default, low, high):
             raw = value(name, default)
-            try:
-                num = int(raw)
-            except (TypeError, ValueError):
+            if isinstance(raw, bool) or not (isinstance(raw, int) or
+                    isinstance(raw, str) and re.fullmatch(r"[+-]?\d+", raw.strip())):
                 raise ValueError("%s must be an integer" % name)
+            num = int(raw)
             if not low <= num <= high:
                 raise ValueError("%s must be %d..%d" % (name, low, high))
             return num
@@ -472,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
         return bool(task and task.get("state") == "running")
 
     def _reduction_get(self, u):
-        """Preview the reduced RC plan of a completed job (no writes)."""
+        """Preview the reduced RC plan of a completed job (read-only)."""
         parts = u.path.strip("/").split("/")
         if len(parts) < 3:
             return self._send(404, {"error": "not found"})
@@ -480,11 +487,16 @@ class Handler(BaseHTTPRequestHandler):
         job = self.mgr.get(job_id)
         if not job:
             return self._send(404, {"error": "job not found"})
+        action = parts[3] if len(parts) > 3 else ""
+        if action not in ("siblings", "plans", "plan") and not self.mgr.owns(job):
+            return self._send(403, {"error": "historical jobs are read-only"})
         if job.get("status") != "done":
             return self._send(409, {"error": "RC reduction is available only for completed jobs"})
         if len(parts) > 3 and parts[3] == "siblings":
             return self._reduction_siblings(job)
         if len(parts) > 3 and parts[3] == "plans":
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
             if len(parts) > 4:
                 try:
                     return self._send(200, reduction_service.plan_details(
@@ -574,6 +586,8 @@ class Handler(BaseHTTPRequestHandler):
         job = self.mgr.get(job_id)
         if not job:
             raise ToolError("job not found: %s" % job_id)
+        if not self.mgr.owns(job):
+            raise ToolError("historical jobs are read-only")
         if job.get("status") != "done":
             raise ToolError("job is not done: %s" % job_id)
         options = options or self._reduction_options(body)
@@ -643,6 +657,8 @@ class Handler(BaseHTTPRequestHandler):
         job = self.mgr.get(job_id)
         if not job:
             return self._send(404, {"error": "job not found"})
+        if not self.mgr.owns(job):
+            return self._send(403, {"error": "historical jobs are read-only"})
         if job.get("status") != "done":
             return self._send(409, {"error": "RC reduction is available only for completed jobs"})
         try:
@@ -680,20 +696,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self._grant_cookie = False
-        if not self._authorized():
-            return self._send(401, "PEX88: unauthorized. Open the URL printed by: pex88 url\n",
-                              "text/plain; charset=utf-8")
-        u = urlparse(self.path)
-        path = u.path
+        parsed = urlparse(self.path)
+        if "token" in parse_qs(parsed.query):
+            return self._send(400, {"error": "query-string tokens are not accepted"})
+        if parsed.path == "/api/auth":
+            return self._send(401, {"error": "use POST with X-PEX88-Token"})
+        path = parsed.path
         if path in ("/", "/index.html"):
             return self._static("index.html")
-        if path == "/paras-window.html":
-            return self._static("paras-window.html")
         if path in ("/app.js", "/app-core.js", "/app-jobs.js", "/fmt.js",
                     "/viewmeta.js", "/window-state.js", "/style.css",
                     "/parasitics.js", "/parasitics.css", "/reduction.js",
                     "/reduction.css"):
             return self._static(path.lstrip("/"))
+        if not self._authorized():
+            return self._send(401, {"error": "unauthorized"})
+        u = parsed
+        if path == "/paras-window.html":
+            return self._static("paras-window.html")
         if path.startswith("/docs/assets/"):
             name = path[len("/docs/assets/"):]
             if ("/" in name or ".." in name or not name.lower().endswith(
@@ -742,6 +762,7 @@ class Handler(BaseHTTPRequestHandler):
             jobs = self.mgr.list()
             return self._send(200, {
                 "rss_mb": _proc_rss_mb(os.getpid()),
+                "guarded_restart": True,
                 "pid": os.getpid(),
                 "running_jobs": sum(1 for job in jobs
                                     if job.get("status") == "running"),
@@ -792,23 +813,17 @@ class Handler(BaseHTTPRequestHandler):
                 if not job:
                     return self._send(404, {"error": "job not found"})
                 return self._send(200, job)
-            if len(parts) == 4 and parts[3] == "details":
+            if len(parts) == 4 and parts[3] in ("details", "steps", "totals", "log"):
                 job = self.mgr.get(parts[2])
                 if not job:
                     return self._send(404, {"error": "job not found"})
-                return self._send(200, build_details(
-                    job, self.cfg, with_totals=False, with_log_stats=False))
-            if len(parts) == 4 and parts[3] == "steps":
-                job = self.mgr.get(parts[2])
-                if not job:
-                    return self._send(404, {"error": "job not found"})
-                return self._send(200, step_log_stats(job, self.cfg))
-            if len(parts) == 4 and parts[3] == "totals":
-                job = self.mgr.get(parts[2])
-                if not job:
-                    return self._send(404, {"error": "job not found"})
-                return self._send(200, job_totals(job))
-            if len(parts) == 4 and parts[3] == "log":
+                if parts[3] == "details":
+                    return self._send(200, build_details(
+                        job, self.cfg, with_totals=False, with_log_stats=False))
+                if parts[3] == "steps":
+                    return self._send(200, step_log_stats(job, self.cfg))
+                if parts[3] == "totals":
+                    return self._send(200, job_totals(job))
                 qs = parse_qs(u.query)
                 offset = int(qs.get("offset", ["0"])[0] or 0)
                 return self._send(200, self.mgr.log(parts[2], offset=offset))
@@ -819,6 +834,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
     _POST_ROUTES = {
+        "/api/auth": "_post_auth",
         "/api/restart": "_post_restart",
         "/api/prefs": "_post_prefs",
         "/api/lvs": "_post_lvs",
@@ -856,6 +872,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._grant_cookie = False
+        parsed = urlparse(self.path)
+        if "token" in parse_qs(parsed.query):
+            return self._send(400, {"error": "query-string tokens are not accepted"})
         if not self._authorized():
             return self._send(401, "PEX88: unauthorized. Open the URL printed by: pex88 url\n",
                               "text/plain; charset=utf-8")
@@ -874,25 +893,45 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(500, {"error": str(e)})
 
-    def _post_restart(self, body):
-        """Restart this account's web service from the page.
+    def _post_auth(self, body):
+        supplied = self.headers.get("X-PEX88-Token", "")
+        token = getattr(self.server, "token", "") or ""
+        if not token or not supplied or not hmac.compare_digest(supplied, token):
+            return self._send(401, {"error": "unauthorized"})
+        self._grant_cookie = True
+        return self._send(200, {"authenticated": True})
 
-        The CLI does the work (`pex88 restart`: SIGTERM the pid in web.pid,
-        start again, probe /api/config).  A short sleep keeps this response on
-        the wire before our own process is signalled; extraction subprocesses
-        are not children of the web server and keep running.
-        """
-        jobs = self.mgr.list()
-        running = sum(1 for job in jobs if job.get("status") == "running")
-        queued = sum(1 for job in jobs if job.get("status") in ("queued", "pending"))
-        exe = TOOL_ROOT / "bin" / "pex88"
-        if not exe.is_file():
-            return self._send(500, {"error": "launcher not found: %s" % exe})
-        subprocess.Popen(
-            ["/bin/sh", "-c", 'sleep 1; exec "$0" restart', str(exe)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, start_new_session=True,
-            env=os.environ.copy())
+    def _post_restart(self, body):
+        """Restart the web service only when its worker queue is idle."""
+        allowed, running, queued = self.mgr.reserve_restart()
+        if not allowed:
+            return self._send(409, {"error": "Restart blocked by active jobs or a pending restart",
+                                    "running_jobs": running, "queued_jobs": queued})
+        launcher_root = TOOL_ROOT.parent / "current"
+        exe = (launcher_root if launcher_root.is_dir() else TOOL_ROOT) / "bin" / "pex88"
+        env = os.environ.copy()
+        env["PEX88_RESTART_PORT"] = str(self.server.server_address[1])
+        if self.cfg.get("_config_source"):
+            env["PEX88_CONFIG"] = str(Path(self.cfg["_config_source"]).resolve())
+        try:
+            if not exe.is_file():
+                self.mgr.release_restart()
+                return self._send(500, {"error": "launcher not found: %s" % exe})
+            proc = subprocess.Popen(
+                ["/bin/sh", "-c", 'sleep 1; exec "$0" restart --restart-parent "$1"',
+                 str(exe), str(os.getpid())],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True,
+                env=env)
+        except OSError:
+            self.mgr.release_restart()
+            raise
+        # If the launcher exits without replacing this process, reopen admission.
+        def release_on_exit():
+            proc.wait()
+            self.mgr.release_restart()
+
+        threading.Thread(target=release_on_exit, daemon=True).start()
         return self._send(200, {"ok": True, "running_jobs": running,
                                 "queued_jobs": queued})
 
@@ -920,24 +959,20 @@ class Handler(BaseHTTPRequestHandler):
         threads = body.get("threads")
         if threads not in (None, ""):
             try:
-                threads = int(threads)
-            except (TypeError, ValueError):
-                return self._send(400, {"error": "threads must be an integer"})
-            if not 0 < threads <= 1024:
-                return self._send(400, {"error": "threads must be 1..1024"})
-            settings["threads"] = threads
+                settings["threads"] = temperature.resolve_threads(threads, tech["default_threads"])
+            except temperature.ParameterError as exc:
+                return self._send(400, {"error": str(exc)})
         temp = body.get("temp")
         if temp not in (None, ""):
             try:
-                temp = int(temp)
-            except (TypeError, ValueError):
-                return self._send(400, {"error": "temp must be an integer"})
-            if not -40 <= temp <= 200:
-                return self._send(400, {"error": "temp must be -40..200 degC"})
-            settings["temp"] = temp
+                settings["temp"] = temperature.resolve_temperature(temp, tech.get("default_temp"))
+            except temperature.ParameterError as exc:
+                return self._send(400, {"error": str(exc)})
         auto = body.get("auto_plan")
         if auto is not None:
-            settings["auto_plan"] = bool(auto)
+            if not isinstance(auto, bool):
+                return self._send(400, {"error": "auto_plan must be boolean"})
+            settings["auto_plan"] = auto
         for key in ("cell", "lib", "cdslib"):
             value = body.get(key)
             if isinstance(value, str) and value.strip():
@@ -1125,11 +1160,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "virtual_connect must be one of %s" %
                                     ", ".join(LVS_VC_MODES)})
         spec["lvs"] = {"virtual_connect": lvs_mode}
-        spec["threads"] = int(spec["threads"] or tech["default_threads"])
-        if spec["temp"] in (None, ""):
-            spec["temp"] = self.cfg["default_temp"] if tech.get("show_temperature") else None
-        elif spec["temp"] is not None:
-            spec["temp"] = int(spec["temp"])
+        try:
+            spec["threads"] = temperature.resolve_threads(
+                spec["threads"], tech["default_threads"])
+            spec["temp"] = (None if spec["temp"] in (None, "") and
+                             not tech.get("show_temperature") else
+                             temperature.resolve_temperature(
+                                 spec["temp"], tech.get("default_temp")))
+        except temperature.ParameterError as exc:
+            return self._send(400, {"error": str(exc)})
         if not spec["cell"]:
             return self._send(400, {"error": "Missing cell name"})
         if spec["mode"] == "file" and (not spec["gds"] or not spec["cdl"]):
@@ -1155,6 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
             job = self.mgr.get(parts[2])
             if not job:
                 return self._send(404, {"error": "job not found"})
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
             if job.get("status") != "done":
                 return self._send(409, {
                     "error": "RC reduction is available only for completed jobs"})
@@ -1174,6 +1215,8 @@ class Handler(BaseHTTPRequestHandler):
         job = self.mgr.get(parts[2])
         if not job:
             return self._send(404, {"error": "job not found"})
+        if not self.mgr.owns(job):
+            return self._send(403, {"error": "historical jobs are read-only"})
         name = (body or {}).get("file")
         options = next((row.get("options") for row
                         in reduction_service.list_plan_caches(job)
@@ -1198,6 +1241,8 @@ class Handler(BaseHTTPRequestHandler):
             job = self.mgr.get(parts[2])
             if not job:
                 return self._send(404, {"error": "job not found"})
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
             if job.get("status") != "done":
                 return self._send(409, {
                     "error": "RC reduction is available only for completed jobs"})
@@ -1231,6 +1276,8 @@ class Handler(BaseHTTPRequestHandler):
             job = self.mgr.get(parts[2])
             if not job:
                 return self._send(404, {"error": "job not found"})
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
             task_text = job.get("task_dir") or ""
             task = Path(task_text)
             if not task_text or not task.is_dir():
@@ -1266,6 +1313,8 @@ class Handler(BaseHTTPRequestHandler):
             job = self.mgr.get(parts[2])
             if not job:
                 return self._send(404, {"error": "job not found"})
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
             if job.get("status") != "done":
                 return self._send(400, {"error": "Only completed jobs can create a view"})
             result = views.create(job, self.cfg, body)
@@ -1288,113 +1337,35 @@ class Handler(BaseHTTPRequestHandler):
             job = self.mgr.get(parts[2])
             if not job:
                 return self._send(404, {"error": "job not found"})
-            return self._send(200, views.inspect(job, self.cfg, body))
+            if not self.mgr.owns(job):
+                return self._send(403, {"error": "historical jobs are read-only"})
+            result = views.inspect(job, self.cfg, body)
+            return self._send(200, result)
 
 
 
-def _pid_alive(pid):
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
-
-
-def _auto_plan_once(mgr, port, token):
-    """Advance the default schrc plan of every eligible finished DSPF job.
-
-    A job stays ``done`` while this runs; the plan state is mirrored into
-    job.json so the job card can show progress and a restarted service can
-    resume.  The plan endpoint is called over loopback so it shares the same
-    in-process task registry as the schrc dialog.
-    """
-    options = reduction_service.AUTO_PLAN_OPTIONS
-    base = "http://127.0.0.1:%d" % int(port)
+def _auto_plan_once(mgr, process_cap=None, stop=None):
+    """Run eligible plans synchronously, keeping each lease until completion."""
     for job in mgr.list():
-        spec = job.get("spec") or {}
-        if not spec.get("auto_schrc_plan"):
-            continue
-        if job.get("status") != "done":
-            continue
-        if (spec.get("format") or "").lower() != "dspf":
-            continue
-        state = job.get("auto_plan_state") or "queued"
-        if state in ("ready", "failed", "skipped"):
-            continue
-        owner = job.get("auto_plan_owner_pid")
-        if state == "running" and owner and int(owner) != os.getpid() and _pid_alive(owner):
-            # A CLI `--wait` process is preparing it; it will write the result.
-            continue
-        url = (base + "/api/reduction/%s/plan?token=%s"
-               % (job.get("id"), token))
-        retry = (state == "queued"
-                 and int(job.get("auto_plan_tries") or 0) > 0)
-        request = urllib.request.Request(
-            url, data=json.dumps({"job_id": job.get("id"),
-                                  "retry": retry}).encode("utf-8"),
-            headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
-            tries = int(job.get("auto_plan_tries") or 0) + 1
-            if tries >= 3:
-                mgr.update(job["id"], auto_plan_state="failed",
-                           auto_plan_tries=tries,
-                           auto_plan_error=str(exc))
-            else:
-                mgr.update(job["id"], auto_plan_state="queued",
-                           auto_plan_tries=tries, auto_plan_error=str(exc))
-            continue
-        remote = payload.get("state") or "running"
-        if remote == "done":
-            new = {"auto_plan_state": "ready",
-                   "auto_plan_done": payload.get("total", 0),
-                   "auto_plan_total": payload.get("total", 0),
-                   "auto_plan_current": "done",
-                   "auto_plan_error": "",
-                   "auto_plan_tries": 0,
-                   "auto_plan_finished": now_iso()}
-        elif remote == "error":
-            tries = int(job.get("auto_plan_tries") or 0) + 1
-            if tries >= 3:
-                new = {"auto_plan_state": "failed",
-                       "auto_plan_tries": tries,
-                       "auto_plan_error": payload.get("error") or "plan failed",
-                       "auto_plan_finished": now_iso()}
-            else:
-                new = {"auto_plan_state": "queued",
-                       "auto_plan_tries": tries,
-                       "auto_plan_error": payload.get("error") or "plan failed"}
-        else:
-            new = {"auto_plan_state": "running",
-                   "auto_plan_done": payload.get("done", 0),
-                   "auto_plan_total": payload.get("total", 0),
-                   "auto_plan_current": payload.get("current", ""),
-                   "auto_plan_error": "",
-                   "auto_plan_tries": 0}
-        new["auto_plan_owner_pid"] = os.getpid()
-        if not job.get("auto_plan_started"):
-            new["auto_plan_started"] = payload.get("started") or now_iso()
-        current = {key: job.get(key) for key in new}
-        if current != new:
-            mgr.update(job["id"], **new)
+        if stop is not None and stop.is_set():
+            return
+        if auto_plan.pending(mgr, job):
+            if not mgr.begin_background_work():
+                return
+            try:
+                auto_plan.run(mgr, job["id"], process_cap=process_cap)
+            except Exception as exc:
+                warn("automatic plan state update failed for %s: %s", job["id"], exc)
+            finally:
+                mgr.end_background_work()
 
 
-def _auto_plan_loop(mgr, port, token, stop):
+def _auto_plan_loop(mgr, process_cap, stop):
     while not stop.wait(2.0):
         try:
-            _auto_plan_once(mgr, port, token)
-        except Exception:
-            # A transient error must never take the web service down; the
-            # next tick retries.
-            pass
+            _auto_plan_once(mgr, process_cap, stop)
+        except Exception as exc:
+            warn("automatic plan scan failed: %s", exc)
 
 
 def serve(cfg, host="127.0.0.1", port=8765, open_browser=False):
@@ -1405,7 +1376,7 @@ def serve(cfg, host="127.0.0.1", port=8765, open_browser=False):
     httpd.token = ensure_token(cfg)
     auto_stop = threading.Event()
     threading.Thread(target=_auto_plan_loop,
-                     args=(mgr, port, httpd.token, auto_stop),
+                     args=(mgr, cfg.get("plan_processes"), auto_stop),
                      name="pex88-auto-plan", daemon=True).start()
     url = "http://%s:%s/" % (host, port)
     print("PEX88 Web UI: %s" % url)
@@ -1413,7 +1384,7 @@ def serve(cfg, host="127.0.0.1", port=8765, open_browser=False):
     print("Press Ctrl+C to stop")
     if open_browser:
         try:
-            webbrowser.open(url + "?token=" + httpd.token)
+            webbrowser.open(url)
         except Exception:
             pass
     try:

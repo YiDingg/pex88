@@ -63,7 +63,9 @@ def _reduce_name(name):
     try:
         net = _G["parsed"].nets[name]
         item = core.reduce_graph(
-            graph.build(net, ground_net=_G["ground"], node_net=_G["node_net"]),
+            graph.build(net, ground_net=_G["ground"], node_net=_G["node_net"],
+                        source_total=_G["cap_totals"][name],
+                        external_caps=graph.graph_couplings(_G["external"][name])),
             kcc=_G["kcc"], max_nodes=_G["max_nodes"],
             max_r_error=_G["max_r_error"], algorithm=_G["algorithm"],
             ground_mode=_G["ground_mode"], is_ground=(name == _G["ground"]))
@@ -79,24 +81,18 @@ def _emit(payload):
     sys.stdout.flush()
 
 
-def _parse(source):
-    from ..parasitics import dspf
-
-    parsed = dspf.parse(source)
-    node_net = dict(parsed.node_net)
-    for net_name, net in parsed.nets.items():
-        for node in net.node_names():
-            node_net.setdefault(node, net_name)
-    return parsed, node_net
-
-
 def _run_child(request_path):
+    from ..parasitics import dspf
+    from . import graph
+
     request = json.loads(Path(request_path).read_text(encoding="utf-8"))
-    parsed, node_net = _parse(request["source"])
-    names = list(parsed.nets)
+    parsed = dspf.parse(request["source"])
     ground = request["ground"]
+    node_net, cap_totals, external = graph.cap_inventory(parsed, ground, request.get("technology", ""))
+    names = list(parsed.nets)
     processes = max(1, int(request.get("processes") or 1))
     _G.update(parsed=parsed, node_net=node_net, ground=ground,
+              cap_totals=cap_totals, external=external,
               kcc=request["kcc"], max_nodes=request["max_nodes"],
               max_r_error=request["max_r_error"],
               algorithm=request["algorithm"],
@@ -179,6 +175,7 @@ def build_parallel(source, ground, options, processes, progress=None):
         "max_r_error": float(options["max_r_error"]),
         "algorithm": options.get("algorithm") or "auto",
         "ground_mode": options.get("ground_mode") or "rc",
+        "technology": options.get("technology") or "",
     }
     request_path.write_text(json.dumps(request), encoding="utf-8")
     env = dict(os.environ)

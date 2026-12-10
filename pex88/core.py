@@ -8,10 +8,11 @@ from pathlib import Path
 from .cdl import detect_power_info, parse_globals, parse_subckt
 from .config import corner_file, mapping_file
 from . import decks as deck_templates
-from . import profile, technologies
+from . import profile, technologies, temperature
 from .export import export_lib, new_task_dir, stage_inputs_file
 from .template import write_postsim
-from .util import ToolError, now_iso, read_text, run_cmd, safe_name, tail_lines, which
+from .util import (ToolError, check_cancelled, now_iso, read_text, run_cmd,
+                   safe_name, tail_lines, which)
 
 
 def _log(task, text):
@@ -123,6 +124,7 @@ def _write_env_sh(task, cfg):
 
 
 def _stage(update, task, name, pct):
+    check_cancelled()
     _log(task, "\n===== [%s] %s =====" % (now_iso(), name))
     update(stage=name, stage_status="running", stage_started=now_iso(), progress=pct)
 
@@ -239,7 +241,7 @@ def run_gf45(job, cfg, update):
         vc_line = lvsopts.name_line(lvs["virtual_connect"], lvs["names"])
     deck.write_text(_lvs_deck(cfg, cell, gds, cdl, vc_line, lvs_dir, tech),
                     encoding="utf-8")
-    threads = int(spec.get("threads") or cfg["default_threads"])
+    threads = temperature.resolve_threads(spec.get("threads"), cfg["default_threads"])
     cmd = [calibre, "-spice", "%s.sp" % cell, "-lvs", "-hier",
            "-turbo", str(threads), str(deck)]
     _log(task, "Starting LVS with %d threads" % threads)
@@ -277,7 +279,7 @@ def run_gf45(job, cfg, update):
     # ---------- StarRC ----------
     _stage(update, task, "starrc", 60)
     corner = spec.get("corner") or cfg["default_corner"]
-    temp = spec.get("temp") or cfg["default_temp"]
+    temp = temperature.resolve_temperature(spec.get("temp"), cfg["default_temp"])
     star = decks_dir / "star.cmd"
     star.write_text(_star_cmd(cfg, cell, power, temp, corner,
                               query_cmd.resolve(), tech), encoding="utf-8")

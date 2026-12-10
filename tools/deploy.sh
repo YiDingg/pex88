@@ -6,7 +6,7 @@
 # Layout produced on the server:
 #   /opt/pex88/v<ver>/      code, root:root, not writable by users
 #   /opt/pex88/current  ->  v<ver>
-#   /opt/pex88/pex88_kb/    shared problem library (inbox is 1777)
+#   /opt/pex88/pex88_kb/    shared problem library (inbox is sticky)
 #
 # Deploy never restarts a user's web service: each account runs
 # `pex88 restart` when convenient, and the UI shows "restart to update"
@@ -73,7 +73,7 @@ mv "$STAGE/$NAME" "$DEST/v$VER"
 rmdir "$STAGE" 2>/dev/null || true
 
 chown -R root:root "$DEST/v$VER"
-chmod -R go-w "$DEST/v$VER"
+chmod -R u=rwX,g=rX,o= "$DEST/v$VER"
 chmod +x "$DEST/v$VER/bin/pex88" "$DEST/v$VER/bin/pex88.py" \
          "$DEST/v$VER/install.sh" "$DEST/v$VER/tools/"*.sh \
          "$DEST/v$VER/skill/"*.sh
@@ -100,13 +100,38 @@ if [ -f "$DEST/v$VER/kb/causes.json" ]; then
 fi
 chown root:root "$DEST/pex88_kb" "$DEST/pex88_kb/inbox"       "$DEST/pex88_kb/pending" "$DEST/pex88_kb/archive"
 [ -f "$DEST/pex88_kb/causes.json" ] && chown root:root "$DEST/pex88_kb/causes.json"
-chmod 755 "$DEST/pex88_kb" "$DEST/pex88_kb/pending" "$DEST/pex88_kb/archive"
-chmod 1777 "$DEST/pex88_kb/inbox"
+chmod 750 "$DEST/pex88_kb" "$DEST/pex88_kb/pending" "$DEST/pex88_kb/archive"
+chmod 1770 "$DEST/pex88_kb/inbox"
 # Summaries belong to the account that wrote them. Root-owned ones are
 # leftovers from the old recursive chown; remove them, never touch user files.
 find "$DEST/pex88_kb/inbox" -maxdepth 1 -type f -user root -name '*.json' -print -delete
 
+# Apply current named-account grants after chmod (which can reset ACL masks).
+RELEASE="$DEST/v$VER"
+ROSTER=$(PEX88_DEST="$DEST" bash "$RELEASE/tools/install_backup_cron.sh" --accounts "$RELEASE")
+while IFS= read -r acct; do
+    [ -n "$acct" ] || continue
+    if ! id "$acct" >/dev/null 2>&1; then
+        echo "skip absent Unix account: $acct" >&2
+        continue
+    fi
+    setfacl -m "u:$acct:rX" "$DEST"
+    setfacl -m "u:$acct:rX" "$DEST/site"
+    setfacl -R -m "u:$acct:rX" "$DEST/site" "$RELEASE"
+    setfacl -R -d -m "u:$acct:rX" "$DEST/site" "$RELEASE"
+    setfacl -R -m "u:$acct:rX" "$DEST/pex88_kb"
+    setfacl -R -m "u:$acct:rwX" "$DEST/pex88_kb/inbox"
+    setfacl -R -d -m "u:$acct:rwX" "$DEST/pex88_kb/inbox"
+    runuser -u "$acct" -- test -r "$RELEASE/VERSION"
+    runuser -u "$acct" -- test -x "$RELEASE/bin/pex88"
+    runuser -u "$acct" -- test -w "$DEST/pex88_kb/inbox"
+    if [ -f "$DEST/site/access.yaml" ]; then
+        runuser -u "$acct" -- test -r "$DEST/site/access.yaml"
+    fi
+done <<< "$ROSTER"
+
 ln -sfn "v$VER" "$DEST/current"
+PEX88_DEST="$DEST" bash "$RELEASE/tools/install_backup_cron.sh"
 restorecon -Rv "$DEST" >/dev/null 2>&1 || true
 
 echo "installed: $DEST/v$VER"

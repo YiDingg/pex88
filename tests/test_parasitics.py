@@ -227,11 +227,14 @@ class Api(Base):
         class Manager:
             def get(self, job_id):
                 return job if job_id == job["id"] else None
+            def owns(self, item):
+                return item is job
         manager = Manager()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.manager = manager
         self.server.cfg = DEFAULTS
         self.server.token = ""
+        self.server.manager.owns = lambda item: item is self.job
         import threading
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

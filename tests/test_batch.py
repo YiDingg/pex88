@@ -3,6 +3,7 @@
 import unittest
 
 from pex88.batch import expand, split_list
+from pex88.temperature import ParameterError, resolve_temperature, resolve_threads
 from pex88.technologies import TECHNOLOGIES
 
 
@@ -44,6 +45,23 @@ class Matrix(unittest.TestCase):
         with self.assertRaises(ValueError):
             expand(tech("t12"), ["INV", "NAND2"], "typical,cbest,cworst,rcbest,rcworst",
                    "dspf,spectre", "transistor,gate", limit=10)
+
+    def test_limit_rejects_bool_and_fraction(self):
+        for value in (True, 1.5, "1.5"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                expand(tech("t12"), ["INV"], limit=value)
+
+
+class NumericArguments(unittest.TestCase):
+    def test_threads_and_temperature_reject_bool_and_fraction(self):
+        for parser, values in ((resolve_threads, (True, 1.5, "1.5")),
+                               (resolve_temperature, (False, 0.5, "0.5"))):
+            for value in values:
+                with self.subTest(parser=parser.__name__, value=value):
+                    with self.assertRaises(ParameterError):
+                        parser(value, 8 if parser is resolve_threads else 27)
+        self.assertEqual(resolve_temperature(0, 27), 0)
+        self.assertEqual(resolve_threads("16", 8), 16)
 
 
 class Corners(unittest.TestCase):

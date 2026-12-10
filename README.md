@@ -14,17 +14,17 @@ profiles, so adding a process does not touch the code.
 
 ## How it works
 
-![Architecture](docs/assets/architecture.svg)
+Architecture (figure omitted from public build)
 
 Figure 1. Clients talk to a per-account service that keeps one job directory per
 run; the technology profile decides which extractor and which deck the job uses.
 
-![Job flow](docs/assets/flow.svg)
+Job flow (figure omitted from public build)
 
 Figure 2. What one job does, in order. The last two stages (RC reduction and the
 OA view) are optional and only run when you ask for them.
 
-![RC reduction](docs/assets/reduction.svg)
+RC reduction (figure omitted from public build)
 
 Figure 3. Reducing RC: the netlist is parsed per net, nets above 10 000 nodes are
 series-merged first, then one of four algorithms turns each net into a terminal
@@ -74,7 +74,7 @@ hand from `skill/pex88_menu.il`.
 The host runs one shared, read-only copy for every account:
 
 ```text
-/opt/pex88/v0.8.6/     code, root:root
+/opt/pex88/v0.9.0/     code, root:root
 /opt/pex88/current     symlink to the active version
 /opt/pex88/pex88_kb/   shared problem library (v3.1.0)
 ```
@@ -98,15 +98,21 @@ What that creates:
 After a new version is installed, run `pex88 restart`. The page header shows
 `restart to update` while the running process is older than `current`.
 
+Web and CLI restart share the running service’s idle-queue guard. See the
+administration guide for the first upgrade from an older service. Internal archives from `tools/package.sh`
+include `PACKAGE-MANIFEST.json`, which lists SHA-256 hashes and the generated
+documentation files. A public tree has its own `PUBLIC-MANIFEST.json` and
+omits unreviewed figures.
+
 ## 3. Web UI
 
 ```bash
 pex88 restart     # start in the background on your own port
-pex88 url         # print the URL including the access token
+pex88 url         # print the local address and token file path
 pex88 status      # user, port, out_root, service pid, job counts
 ```
 
-![Web UI](docs/assets/ui.png)
+Web UI (figure omitted from public build)
 
 Figure 4. The task page: technology, cell, extraction options, and the job
 list with per-stage progress and elapsed time.
@@ -148,7 +154,7 @@ and the key log excerpt. Up to four jobs run in parallel by default. Every job
 gets its own task directory, even when the same cell is submitted repeatedly.
 The body font is 14 px, matching v1.4.
 
-![Job details](docs/assets/view_details.png)
+Job details (figure omitted from public build)
 
 Figure 5. Job details for a finished GF45 job: every stage with its start, end,
 duration and a one-line result, followed by the exact setup the job ran with.
@@ -183,7 +189,7 @@ compare CORRECT).
 per net, max nodes, max R error, algorithm, ground net and processes. **Generate
 plan** reduces every net and shows what changed before anything is written.
 
-![RC plan](docs/assets/rc_plan.png)
+RC plan (figure omitted from public build)
 
 Figure 6. A finished plan on an 8-bit R2R DAC: 51 nets, 24 863 nodes down to
 1 810, 32 328 capacitors down to 1 705, and a per-net table with RC before and
@@ -259,7 +265,7 @@ pex88 batch --technology t12 --lib mylib --cdslib /work/xxx/cds.lib \
   --cells INV,NAND2 --corners typical --dry-run
 ```
 
-![CLI](docs/assets/cli.png)
+CLI (figure omitted from public build)
 
 Figure 7. A complete run from the command line. Behaviour is identical to
 the web form; both submit to the same queue.
@@ -303,7 +309,7 @@ Loading the menu prints a one-time banner in the CIW:
 
 ```text
 ============================================================
-PEX88 v0.8.6 2026.12.10 | PEX88 multi-process extraction
+PEX88 v0.9.0 2026.12.10 | PEX88 multi-process extraction
 Loaded: Dec  2 03:12:40 2026
 Menu: CIW + layout | CLI: pex88 | Web: per-user port (run: pex88 url)
 Tool root: /opt/pex88/current
@@ -415,7 +421,7 @@ written to the shared inbox. Full logs stay in the user's task directory.
 ```text
 /opt/pex88/pex88_kb/
 |-- causes.json        curated rules, shared by every account
-|-- inbox/             one summary per failed job (1777, sticky)
+|-- inbox/             one summary per failed job (sticky, authorized accounts)
 |-- pending/           triage reports waiting for review
 `-- archive/           summaries older than the review window
 ```

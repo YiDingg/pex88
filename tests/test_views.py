@@ -35,7 +35,7 @@ class Naming(unittest.TestCase):
 
 class Creation(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="pex88-views-", dir=Path(__file__).parent))
+        self.root = Path(tempfile.mkdtemp(prefix="pex88-views-"))
         self.lib = self.root / "worklib"
         self.cell = self.lib / "INV"
         self.cell.mkdir(parents=True)
@@ -139,6 +139,23 @@ class Creation(unittest.TestCase):
             result = views.create(job, cfg, {"view_name": "pex88_calibre"})
         self.assertTrue((self.cell / "pex88_calibre" / "sch.oa").is_file())
         self.assertEqual(result["master"].replace("\\", "/").split("/")[-1], "sch.oa")
+
+    def test_calibreview_failure_restores_previous_view(self):
+        job = self.job("calibreview")
+        cfg = self.cfg_with_cellmap()
+        target = self.cell / "pex88_calibre"
+        target.mkdir()
+        old = target / "sch.oa"
+        old.write_bytes(b"old-view")
+
+        def failed_run(cmd, cwd, stdout, stderr, timeout):
+            raise RuntimeError("simulated CalibreView failure")
+
+        with mock.patch("pex88.views.subprocess.run", side_effect=failed_run):
+            with self.assertRaisesRegex(RuntimeError, "simulated"):
+                views.create(job, cfg, {"view_name": "pex88_calibre", "overwrite": True})
+        self.assertEqual(old.read_bytes(), b"old-view")
+        self.assertFalse(list(self.cell.glob("pex88_calibre.pex88bak.*")))
 
     def test_t12_has_no_calibreview(self):
         from pex88 import technologies

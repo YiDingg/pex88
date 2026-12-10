@@ -67,7 +67,7 @@ def render(path):
     return title, strip_dangerous(html)
 
 
-def build():
+def build(*, copy_assets=True):
     docs = []
     for doc_id, name in ORDER:
         titles, bodies = {}, {}
@@ -89,9 +89,9 @@ def build():
     # Figures referenced from the docs pages are served from /docs/assets/.
     assets = DOCS / "assets"
     assets_out = OUT / "assets"
-    if assets_out.exists():
+    if copy_assets and assets_out.exists():
         shutil.rmtree(assets_out)
-    if assets.is_dir():
+    if copy_assets and assets.is_dir():
         assets_out.mkdir(parents=True)
         for item in sorted(assets.iterdir()):
             if item.is_file() and item.suffix.lower() in (
@@ -101,10 +101,10 @@ def build():
     now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
     payload = {"generated": now, "langs": [lang for lang, _ in LANGS], "docs": docs}
     target = OUT / "docs.json"
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=1),
-                      encoding="utf-8")
+    with target.open("w", encoding="utf-8", newline=chr(10)) as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=1))
     print("wrote %s (%d docs, %d bytes)" % (target, len(docs), target.stat().st_size))
 
 
 if __name__ == "__main__":
-    build()
+    build(copy_assets="--json-only" not in sys.argv[1:])

@@ -137,9 +137,14 @@ class RuleStaging(unittest.TestCase):
 
 class Catalogue(unittest.TestCase):
     def test_labels_and_formats(self):
-        self.assertEqual(DEFAULT_TECHNOLOGY, "gf45")
-        items = {item["id"]: item for item in public_technologies(cfg())}
+        from unittest import mock
+        cfg = {"out_root": "/work/tester/PEX88", "technologies": {}}
+        from pex88 import profile
+        with mock.patch.object(profile, "allowed_technologies", return_value=["gf45", "t28", "t12", "gf22"]):
+            with mock.patch.dict("os.environ", {"PEX88_HOST": "pexhost"}):
+                items = {item["id"]: item for item in public_technologies(cfg)}
         self.assertEqual(set(items), {"gf45", "t28", "t12", "gf22"})
+
         self.assertEqual(items["gf45"]["label"], "GF45 (45spclo)")
         self.assertEqual(items["t28"]["label"], "T28 (tsmcN28)")
         self.assertEqual(items["t12"]["label"], "T12 (tsmcN12)")
@@ -167,35 +172,115 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(technology(value, "t12")["default_corner"], "typical")
 
 
+class TemperatureDefaults(unittest.TestCase):
+    def test_gf22_deck_keeps_explicit_zero_temperature(self):
+        template = '''PEX EXTRACT TEMPERATURE -12.5
+PEX NETLIST "x.spf" DSPF LAYOUTNAMES
+<layout.gds> <topcell> <source.cdl> <beol_stack> <corner>
+'''
+        text = _gf22_deck(template, "Top", "stack", "nominal", "dspf", 0)
+        self.assertIn("PEX EXTRACT TEMPERATURE 0", text.splitlines())
+
+    def test_tsmc_pex_deck_overrides_existing_temperature(self):
+        from unittest import mock
+        from pex88.backends import calibre
+
+        synthetic = DECK.replace("tvf::VERBATIM {", 'tvf::VERBATIM {\nPEX EXTRACT TEMPERATURE 25')
+        with (mock.patch.object(Path, "is_file", return_value=True),
+              mock.patch.object(Path, "read_text", return_value=synthetic),
+              mock.patch.object(Path, "mkdir"),
+              mock.patch.object(Path, "write_text", autospec=True) as write,
+              mock.patch.object(calibre, "_copy"),
+              mock.patch.object(calibre, "_include_source_added"),
+              mock.patch.object(calibre, "_stage_rules")):
+            calibre._stage_tsmc(Path("synthetic-task"), {"settings": {"deck": "pdk/wrapper"}},
+                                "Top", "dspf", "transistor", "t28", temp=0)
+        pex = write.call_args.args[1]
+        self.assertEqual([line for line in pex.splitlines() if line.startswith("PEX EXTRACT TEMPERATURE")],
+                         ["PEX EXTRACT TEMPERATURE 0"])
+
+    def test_calibre_runner_keeps_zero_and_defaults_only_when_missing(self):
+        from contextlib import ExitStack
+        from unittest import mock
+        from pex88.backends import calibre
+
+        cases = (({"temp": 0}, 0), ({"temp": None}, 27), ({}, 27))
+        tech = {"id": "t28", "default_temp": 27, "default_format": "dspf",
+                "default_level": "transistor", "default_threads": 4,
+                "backend_flavor": "tsmc", "default_corner": "nominal", "settings": {}}
+        task = Path("/tmp/pex88-temp")
+        output = task / "out" / "Top.dspf"
+        report = task / "lvs" / "lvs.report"
+        for spec, expected in cases:
+            with self.subTest(spec=spec), ExitStack() as stack:
+                stack.enter_context(mock.patch.object(calibre, "technology", return_value=tech))
+                stack.enter_context(mock.patch.object(calibre, "_prepare", return_value=(task, Path("gds"), Path("cdl"), {"name": "Top"})))
+                stage = stack.enter_context(mock.patch.object(calibre, "_stage_tsmc"))
+                stack.enter_context(mock.patch.object(calibre, "_run_tsmc"))
+                stack.enter_context(mock.patch.object(calibre, "_resolve_output", return_value=output))
+                stack.enter_context(mock.patch.object(calibre, "_tidy_lvs"))
+                paths = stack.enter_context(mock.patch.object(calibre, "paths"))
+                paths.lvs_report.return_value = report
+                stack.enter_context(mock.patch.object(Path, "is_file", return_value=True))
+                stack.enter_context(mock.patch.object(Path, "stat", return_value=mock.Mock(st_size=1)))
+                stack.enter_context(mock.patch.object(calibre, "_log"))
+                job = {"task_dir": str(task), "spec": dict(spec, technology="t28")}
+                calibre.run(job, {}, lambda **kw: None, "t28")
+                self.assertEqual(stage.call_args.args[6], expected)
+
+
 class CornerOutput(unittest.TestCase):
-    def setUp(self):
-        self.task = Path(tempfile.mkdtemp(prefix="pex88-out-", dir=Path(__file__).parent))
+    def resolve(self, entries, **options):
+        from unittest import mock
 
-    def tearDown(self):
-        shutil.rmtree(self.task, ignore_errors=True)
+        root = Path("synthetic-task")
+        out = root / "out"
+        files = {root / name: size for name, size in entries.items()}
+        with (mock.patch.object(Path, "is_dir", lambda p: p == out),
+              mock.patch.object(Path, "is_file", lambda p: p in files),
+              mock.patch.object(Path, "exists", lambda p: p in files),
+              mock.patch.object(Path, "stat", lambda p: mock.Mock(st_size=files[p])),
+              mock.patch.object(Path, "rename") as rename):
+            output = _resolve_output(root, "INV", options.pop("ext", "dspf"), **options)
+            return output, rename.call_args
 
-    def test_exact_name_wins(self):
-        (self.task / "INV.dspf").write_text("a", encoding="utf-8")
-        (self.task / "INV_CCworst.dspf").write_text("bb", encoding="utf-8")
-        self.assertEqual(_resolve_output(self.task, "INV", "dspf").name, "INV.dspf")
+    def test_exact_name_ignores_undeclared_files(self):
+        output, moved = self.resolve({"out/INV.dspf": 1, "out/INV_aux.dspf": 500})
+        self.assertEqual(output.name, "INV.dspf")
+        self.assertIsNone(moved)
 
-    def test_corner_suffix_is_adopted(self):
-        (self.task / "INV_CCworst.dspf").write_text("netlist", encoding="utf-8")
-        out = _resolve_output(self.task, "INV", "dspf")
-        self.assertEqual(out.name, "INV.dspf")
-        self.assertEqual(out.read_text(encoding="utf-8"), "netlist")
-        self.assertFalse((self.task / "INV_CCworst.dspf").exists())
+    def test_declared_corner_ignores_larger_other_corner_and_aux(self):
+        output, moved = self.resolve({"out/INV_CCworst.dspf": 1,
+                                      "out/INV_CCbest.dspf": 200,
+                                      "out/INV_aux.dspf": 500},
+                                     suffixes=["_CCworst"], corner="cworst")
+        self.assertEqual(output.name, "INV.dspf")
+        self.assertEqual(moved.args[0], output)
 
-    def test_missing_stays_missing(self):
-        self.assertFalse(_resolve_output(self.task, "INV", "dspf").exists())
+    def test_ambiguous_declared_outputs_are_rejected(self):
+        with self.assertRaisesRegex(ToolError, "Ambiguous"):
+            self.resolve({"out/INV.dspf": 1, "out/INV_CCworst.dspf": 5},
+                         suffixes=["_CCworst"])
 
-    def test_root_file_moves_into_out(self):
-        (self.task / "out").mkdir()
-        (self.task / "INV.dspf").write_text("netlist", encoding="utf-8")
-        out = _resolve_output(self.task, "INV", "dspf")
-        self.assertEqual(out, self.task / "out" / "INV.dspf")
-        self.assertTrue(out.is_file())
-        self.assertFalse((self.task / "INV.dspf").exists())
+    def test_only_other_corner_and_aux_are_rejected(self):
+        with self.assertRaisesRegex(ToolError, "No declared"):
+            self.resolve({"out/INV_CCbest.dspf": 100, "out/INV_aux.dspf": 500},
+                         suffixes=["_CCworst"], corner="cworst")
+
+    def test_empty_declared_file_is_rejected(self):
+        with self.assertRaisesRegex(ToolError, "empty"):
+            self.resolve({"out/INV.dspf": 0})
+
+    def test_gf22_exact_root_file_moves_into_out(self):
+        output, moved = self.resolve({"INV.dspf": 1}, from_root=True)
+        self.assertEqual(output.parent.name, "out")
+        self.assertEqual(moved.args[0], output)
+
+    def test_spectre_preserves_emitted_basename_for_companions(self):
+        output, moved = self.resolve({"out/INV_CCworst.spectre": 1},
+                                     ext="spectre", suffixes=["_CCworst"])
+        self.assertEqual(output.name, "INV_CCworst.spectre")
+        self.assertIsNone(moved)
 
 
 if __name__ == "__main__":

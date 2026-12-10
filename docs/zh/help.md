@@ -12,7 +12,7 @@
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| 浏览器显示 `unauthorized` | token 缺失或过期 | 执行 `pex88 url`，打开打印出的地址 |
+| 浏览器显示 `unauthorized` | bootstrap cookie 缺失或过期 | 查看 `pex88 url` 输出，在浏览器提示中输入 token |
 | 页面打不开 | 服务没起或端口不对 | `pex88 status`、`pex88 restart`，检查 `~/.pex88/run/web.pid` |
 | Virtuoso 里没有菜单 | 没 load `pex88_menu.il` | 在 CIW 执行 `load("/opt/pex88/current/skill/pex88_menu.il")` |
 | 菜单打开后 Technology 不对 | 旧菜单没有 Technology 字段 | 重新 load 菜单，或选 `auto` 让 `/api/infer-tech` 推断 |

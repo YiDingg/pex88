@@ -12,7 +12,7 @@ reproduce the result.
 
 `out_root` defaults to `/work/<user>/PEX88` and has one subdirectory per
 technology (`GF45`, `T28`, `T12`, `GF22`). The job record is stored under
-`<out_root>/.pex88/jobs/<job_id>.json`, not inside the task directory.
+`<out_root>/.pex88/jobs/<job_id>/job.json`, not inside the task directory.
 
 ## 2. Layout v2 (all technologies; T28/T12 from v0.6.32, GF45/GF22 from v0.6.36)
 
@@ -20,9 +20,9 @@ technology (`GF45`, `T28`, `T12`, `GF22`). The job record is stored under
 <job>/
 ├── in/          <cell>.gds, <cell>.cdl
 ├── pdk/         rules*, *.ptf, *.mipt, source.added, xcell, *mapping
-├── decks/       lvs.deck, pex.deck; GF45: pex.lvs.cal, star.cmd
+├── decks/       lvs.deck, pex.deck; GF45: pex.lvs.cal, star.cmd, query.cmd
 ├── lvs/         lvs.report, lvs.report.ext, calibre_erc.*, svdb/ while running;
-│                GF45: <cell>.lvs.report, lvs.summary, query.cmd, query_output_StarRC/
+│                GF45: <cell>.lvs.report, lvs.summary, query_output_StarRC/
 ├── out/         <cell>.dspf / .spectre / .calibreview;
 │                GF45: <cell>.spf, .cc, .star_sum, .spice, postsim.scs
 ├── reduction/   plan_<hash>.json.gz, reduced.dspf, reduction.csv, mapping.csv
@@ -37,7 +37,7 @@ directory.
 
 ## 3. Legacy layout
 
-Jobs created before v0.6.32 keep their files at the task root:
+Older jobs without the `decks/` marker retain the legacy flat layout:
 
 ```text
 in/ logs/ sim/ svdb/ rules* DFM/ source.added xcell ...

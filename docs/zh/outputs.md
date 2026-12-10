@@ -8,7 +8,7 @@
 <out_root>/<YYYYMMDD-HHMMSS>-<serial>_<cell>/
 ```
 
-`out_root` 默认 `/work/<user>/PEX88`，下面按工艺分 `GF45`、`T28`、`T12`、`GF22`。任务记录在 `<out_root>/.pex88/jobs/<job_id>.json`，不在任务目录内。
+`out_root` 默认 `/work/<user>/PEX88`，下面按工艺分 `GF45`、`T28`、`T12`、`GF22`。任务记录在 `<out_root>/.pex88/jobs/<job_id>/job.json`，不在任务目录内。
 
 ## 2. v2 布局 (全工艺; T28/T12 自 v0.6.32, GF45/GF22 自 v0.6.36)
 
@@ -16,9 +16,9 @@
 <job>/
 ├── in/          <cell>.gds、<cell>.cdl
 ├── pdk/         rules*、*.ptf、*.mipt、source.added、xcell、*mapping
-├── decks/       lvs.deck、pex.deck; GF45: pex.lvs.cal、star.cmd
+├── decks/       lvs.deck、pex.deck; GF45: pex.lvs.cal、star.cmd、query.cmd
 ├── lvs/         lvs.report、lvs.report.ext、calibre_erc.*、运行中的 svdb/;
-│                GF45: <cell>.lvs.report、lvs.summary、query.cmd、query_output_StarRC/
+│                GF45: <cell>.lvs.report、lvs.summary、query_output_StarRC/
 ├── out/         <cell>.dspf / .spectre / .calibreview;
 │                GF45: <cell>.spf、.cc、.star_sum、.spice、postsim.scs
 ├── reduction/   plan_<hash>.json.gz、reduced.dspf、reduction.csv、mapping.csv
@@ -30,7 +30,7 @@
 
 ## 3. 旧布局
 
-v0.6.32 之前的任务把文件直接放在任务根：
+没有 `decks/` 标记的旧任务仍使用旧版扁平布局：
 
 ```text
 in/ logs/ sim/ svdb/ rules* DFM/ source.added xcell ...

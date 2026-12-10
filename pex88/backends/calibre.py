@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..cdl import parse_subckt
 from ..export import export_lib, new_task_dir, stage_inputs_file
-from .. import lvsopts, paths, profile
+from .. import lvsopts, paths, profile, temperature
 from ..technologies import technology
 from ..util import ToolError, now_iso, read_text, run_cmd, tail_lines, which
 
@@ -275,8 +275,13 @@ def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=
     text = _rewrite_deck_paths(text, task_pdk)
     (Path(task) / "decks" / "lvs.deck").write_text(text, encoding="utf-8")
     header = 'tvf::VERBATIM {\n#DEFINE RC_DECK'
-    if not re.search(r'PEX EXTRACT TEMPERATURE', text):
-        header += '\nPEX EXTRACT TEMPERATURE %d' % int(temp)
+    temperature_line = 'PEX EXTRACT TEMPERATURE %d' % temp
+    text, count = re.subn(r'^[ \t]*PEX EXTRACT TEMPERATURE\b[^\n]*',
+                          temperature_line, text, flags=re.M)
+    if count > 1:
+        raise ToolError("Multiple active PEX EXTRACT TEMPERATURE lines in PDK wrapper")
+    if count == 0:
+        header += '\n' + temperature_line
     pex, count = re.subn(r'tvf::VERBATIM[ \t]*\{', header, text, count=1)
     if count != 1:
         raise ToolError("Missing TVF verbatim block in PDK wrapper")
@@ -342,10 +347,10 @@ def _gf22_deck(template, cell, stack_dir, corner, fmt, temp=27):
                           text, count=1, flags=re.M)
     if count != 1:
         raise ToolError("GF22 template has no active PEX NETLIST DSPF line")
-    text, count = re.subn(r'^([ \t]*PEX EXTRACT TEMPERATURE[ \t]+)\d+',
-                          lambda m: m.group(1) + str(int(temp)), text, count=1, flags=re.M)
+    text, count = re.subn(r'^[ \t]*PEX EXTRACT TEMPERATURE\b[^\n]*',
+                          lambda _: 'PEX EXTRACT TEMPERATURE %d' % temp, text, flags=re.M)
     if count != 1:
-        raise ToolError("GF22 template has no PEX EXTRACT TEMPERATURE line")
+        raise ToolError("GF22 template must have one active PEX EXTRACT TEMPERATURE line")
     return text
 
 
@@ -447,28 +452,37 @@ def _run_gf22(task, cfg, update, tech, cell, threads, fmt, level, corner, temp=2
          task, cfg, update, env=env)
 
 
-def _resolve_output(task, cell, ext):
-    """Return <cell>.<ext>, adopting a corner-suffixed netlist when needed.
-
-    T12's cbest/cworst/... rules define two CC corners, so Calibre writes
-    <cell>_CCworst.<ext> even though the deck asks for <cell>.<ext>. Rename
-    the largest such file so every downstream step sees one fixed name.
-    """
+def _resolve_output(task, cell, ext, *, from_root=False, suffixes=(), corner=None):
+    """Resolve only deck-declared names and explicitly configured corner aliases."""
     task = Path(task)
     outdir = task / "out" if (task / "out").is_dir() else task
-    expected = outdir / ("%s.%s" % (cell, ext))
-    if expected.is_file():
-        return expected
-    # GF45/GF22 decks name the netlist relatively, so Calibre writes it into
-    # the run directory (task root). v2 tasks still want it in out/.
-    roots = [outdir] if outdir == task else [outdir, task]
-    matches = []
-    for root in roots:
-        matches.extend(p for p in root.glob("%s*.%s" % (cell, ext)) if p.is_file())
-    if matches:
-        best = max(matches, key=lambda p: (p.stat().st_size, p.stat().st_mtime))
-        best.replace(expected)
-    return expected
+    root = task if from_root else outdir
+    expected = root / ("%s.%s" % (cell, ext))
+    if not isinstance(suffixes, (list, tuple)) or any(
+            not isinstance(s, str) or not re.fullmatch(r"_[A-Za-z0-9_]+", s)
+            for s in suffixes):
+        raise ToolError("Invalid Calibre output suffixes for %s/%s" % (corner, ext))
+    allowed = {expected, *(root / ("%s%s.%s" % (cell, s, ext)) for s in suffixes)}
+    found = sorted(path for path in allowed if path.is_file())
+    if len(found) != 1:
+        if found:
+            raise ToolError("Ambiguous Calibre output for %s/%s: %s" % (
+                corner, ext, ", ".join(path.name for path in found)))
+        raise ToolError("No declared Calibre output for %s/%s; expected %s; see logs/run.log" % (
+            corner, ext, ", ".join(path.name for path in sorted(allowed))))
+    output = found[0]
+    if not output.stat().st_size:
+        raise ToolError("Calibre output is empty: %s" % output.name)
+    if ext == "spectre":
+        # Preserve the emitted basename and directory: includes can reference
+        # siblings with the same corner suffix by their original names.
+        return output
+    destination = outdir / expected.name
+    if output != destination:
+        if destination.exists():
+            raise ToolError("Calibre output destination already exists: %s" % destination)
+        output.rename(destination)
+    return destination
 
 
 def _tidy_lvs(task):
@@ -493,27 +507,31 @@ def run(job, cfg, update, tech_id):
     spec = job["spec"]
     fmt = spec.get("format") or tech["default_format"]
     level = spec.get("level") or tech["default_level"]
-    threads = int(spec.get("threads") or tech["default_threads"])
+    threads = temperature.resolve_threads(spec.get("threads"), tech["default_threads"])
     task, gds, cdl, sub = _prepare(job, cfg, tech, update)
     cell = sub["name"]
 
-    temp = int(spec.get("temp") or tech.get("default_temp") or 27)
+    temp = temperature.resolve_temperature(spec.get("temp"), tech.get("default_temp", 27))
     lvs = lvsopts.resolve(spec, tech)
     flavor = backend_flavor(tech, tech_id)
     family = deck_family(tech, tech_id)
+    corner = spec.get("corner") or tech["default_corner"]
     if flavor == "gf22":
         _run_gf22(task, cfg, update, tech, cell, threads, fmt, level,
-                  spec.get("corner") or tech["default_corner"], temp, spec.get("lvs_filter"),
-                  lvs)
+                  corner, temp, spec.get("lvs_filter"), lvs)
     else:
-        _stage_tsmc(task, tech, cell, fmt, level, family, temp,
-                    spec.get("corner") or tech["default_corner"], lvs)
+        _stage_tsmc(task, tech, cell, fmt, level, family, temp, corner, lvs)
         _run_tsmc(task, cfg, update, family, threads, fmt, level)
 
-    keyword, ext = _netlist_format(fmt)
-    output = _resolve_output(task, cell, ext)
-    if not output.is_file() or not output.stat().st_size:
-        raise ToolError("Extraction finished but %s was not produced; see logs/run.log" % output.name)
+    _, ext = _netlist_format(fmt)
+    # Site settings can declare verified aliases for a specific corner/format.
+    # There is no built-in mapping without vendor output evidence.
+    aliases = tech["settings"].get("output_suffixes", {})
+    corner_aliases = aliases.get(corner, {}) if isinstance(aliases, dict) else None
+    if not isinstance(corner_aliases, dict):
+        raise ToolError("Invalid Calibre output_suffixes settings for %s" % corner)
+    output = _resolve_output(task, cell, ext, from_root=flavor == "gf22",
+                             suffixes=corner_aliases.get(fmt, ()), corner=corner)
     _tidy_lvs(task)
     report = paths.lvs_report(task, cell)
     update(stage_status="done", stage_finished=now_iso(), progress=100,

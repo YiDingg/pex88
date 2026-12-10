@@ -284,6 +284,7 @@ FORM_KEYS = ("format", "level", "threads", "temp")
 
 def form_settings(cfg, tech_id):
     """Stored Format / Level / Threads / cell / library / cds.lib for one technology."""
+    from .temperature import ParameterError, resolve_temperature, resolve_threads
     stored = ((cfg.get("form_last") or {}).get(tech_id) or {})
     out = {}
     for key in ("format", "level", "cell", "lib", "cdslib"):
@@ -291,17 +292,13 @@ def form_settings(cfg, tech_id):
         if isinstance(value, str) and value:
             out[key] = value
     try:
-        threads = int(stored.get("threads"))
-    except (TypeError, ValueError):
-        threads = None
-    if threads and 0 < threads <= 1024:
-        out["threads"] = threads
+        out["threads"] = resolve_threads(stored.get("threads"), 0)
+    except ParameterError:
+        pass
     try:
-        temp = int(stored.get("temp"))
-    except (TypeError, ValueError):
-        temp = None
-    if temp is not None and -40 <= temp <= 200:
-        out["temp"] = temp
+        out["temp"] = resolve_temperature(stored.get("temp"), 999)
+    except ParameterError:
+        pass
     if isinstance(stored.get("auto_plan"), bool):
         out["auto_plan"] = stored["auto_plan"]
     return out
@@ -309,6 +306,7 @@ def form_settings(cfg, tech_id):
 
 def save_form_prefs(tech_id, settings=None, remember_technology=False):
     """Persist Format / Level / Threads / cell / library / cds.lib per technology."""
+    from .temperature import ParameterError, resolve_temperature, resolve_threads
     def mutate(data):
         if remember_technology:
             data["last_technology"] = tech_id
@@ -325,19 +323,20 @@ def save_form_prefs(tech_id, settings=None, remember_technology=False):
             if isinstance(value, str) and value:
                 entry[key] = value[:4096]
         try:
-            threads = int(settings.get("threads"))
-        except (TypeError, ValueError):
+            threads = resolve_threads(settings.get("threads"), 0)
+        except ParameterError:
             threads = None
-        if threads and 0 < threads <= 1024:
+        if threads:
             entry["threads"] = threads
         try:
-            temp = int(settings.get("temp"))
-        except (TypeError, ValueError):
+            temp = resolve_temperature(settings.get("temp"), 999)
+        except ParameterError:
             temp = None
-        if temp is not None and -40 <= temp <= 200:
+        if temp is not None:
             entry["temp"] = temp
         if "auto_plan" in settings:
-            entry["auto_plan"] = bool(settings.get("auto_plan"))
+            if isinstance(settings["auto_plan"], bool):
+                entry["auto_plan"] = settings["auto_plan"]
         last[tech_id] = entry
         data["form_last"] = last
 

@@ -13,18 +13,23 @@ writes an OpenAccess schematic view (``sch.oa``).  Only technologies that
 ship a cellmap (T28, GF22) offer it; T12 has no cellmap.
 """
 
+import os
 import re
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
 
 from . import paths, technologies, viewmeta
+from .parallel_lock import lock_for_path
 from .util import ToolError, now_iso
 
 MASTER_TAG = "-- Master.tag File, Rev:1.0\n%s\n"
 
 VIEW_TYPES = {"dspf": "dspf", "spectre": "spectre", "calibreview": "calibre"}
 VIEW_FILES = {"dspf": "design.dspf", "spectre": "netlist", "calibre": "sch.oa"}
+# A same-target writer may be running the one-hour fdiBA conversion.
+VIEW_LOCK_TIMEOUT = 3660.0
 LEVEL_TAGS = {"gate": "gate", "transistor": "tran"}
 
 
@@ -262,7 +267,7 @@ def _source_file(job, tech_id, fmt):
     raise ToolError("No %s netlist found for this job: %s" % (fmt.upper(), candidates[-1]))
 
 
-def inspect(job, cfg, body=None):
+def inspect(job, cfg, body=None, *, target_only=False):
     """Return whether the target view exists, with its master file details."""
     body = body or {}
     spec = job.get("spec") or {}
@@ -291,7 +296,9 @@ def inspect(job, cfg, body=None):
     cell_dir = lib_path / cell
     if not cell_dir.is_dir():
         raise ToolError("Cell directory not found: %s" % cell_dir)
-    view_dir = cell_dir / name
+    view_dir = cell_dir.resolve() / name
+    if target_only:
+        return {"view_path": str(view_dir)}
     master = view_dir / VIEW_FILES[VIEW_TYPES[fmt]]
     if fmt == "dspf" and (view_dir / "layout.oa").is_file():
         master = view_dir / "layout.oa"
@@ -320,45 +327,58 @@ def inspect(job, cfg, body=None):
 def create(job, cfg, body=None):
     """Create (or overwrite) the view; refuse an existing one unless asked."""
     body = body or {}
-    info = inspect(job, cfg, body)
-    if info["exists"] and not body.get("overwrite"):
-        return info
-    view_dir = Path(info["view_path"])
-    if info["format"] == "calibreview":
-        return _create_calview(job, cfg, info, view_dir)
-    if info["format"] == "dspf":
-        return _create_dspf_oa(job, cfg, info, view_dir)
-    if info["format"] == "spectre":
-        return _create_spectre_view(job, info, view_dir, cfg=cfg)
-    raise ToolError("View creation is not defined for format %s" % info["format"])
+    target = inspect(job, cfg, body, target_only=True)
+    view_dir = Path(target["view_path"])
+    with lock_for_path(view_dir, timeout=VIEW_LOCK_TIMEOUT):
+        info = inspect(job, cfg, body)
+        if info["exists"] and not body.get("overwrite"):
+            return info
+        if info["format"] == "calibreview":
+            return _create_calview(job, cfg, info, view_dir)
+        if info["format"] == "dspf":
+            return _create_dspf_oa(job, cfg, info, view_dir)
+        if info["format"] == "spectre":
+            return _create_spectre_view(job, info, view_dir, cfg=cfg)
+        raise ToolError("View creation is not defined for format %s" % info["format"])
+
+
+def _backup_view(view_dir):
+    if not view_dir.exists():
+        return None
+    backup = view_dir.with_name(
+        "%s.pex88bak.%d.%s" % (view_dir.name, os.getpid(), uuid.uuid4().hex))
+    view_dir.rename(backup)
+    return backup
 
 
 def _swap_view(temp_dir, view_dir):
-    """Replace view_dir with temp_dir, keeping a backup until the swap works."""
-    backup = None
-    if view_dir.exists():
-        backup = view_dir.with_name(view_dir.name + ".pex88bak")
-        shutil.rmtree(backup, ignore_errors=True)
-        view_dir.rename(backup)
+    """Publish the staged view with the target lock held by the caller."""
+    backup = _backup_view(view_dir)
     try:
         temp_dir.rename(view_dir)
-    except Exception:
+    except BaseException:
         if backup is not None:
-            backup.rename(view_dir)
+            try:
+                if view_dir.exists():
+                    raise FileExistsError(view_dir)
+                backup.rename(view_dir)
+            except OSError as exc:
+                raise ToolError("View replacement failed; previous view retained at %s"
+                                % backup) from exc
         raise
     if backup is not None:
         shutil.rmtree(backup, ignore_errors=True)
 
 
 def _new_temp_view(view_dir):
-    temp_name = view_dir.name + "_pex88new"
-    temp_dir = view_dir.with_name(temp_name)
-    serial = 1
-    while temp_dir.exists():
-        serial += 1
-        temp_name = "%s_pex88new%d" % (view_dir.name, serial)
-        temp_dir = view_dir.with_name(temp_name)
-    return temp_dir
+    """Return a per-invocation stage name so concurrent writers never collide."""
+    return view_dir.with_name(
+        "%s_pex88new_%d_%s" % (view_dir.name, os.getpid(), uuid.uuid4().hex))
+
+
+def _new_staging_dir(base, work_name):
+    """Give each conversion its own scratch directory, including shared RC work roots."""
+    return Path(base) / work_name / ("%d.%s" % (os.getpid(), uuid.uuid4().hex))
 
 
 def _view_meta_info(job, cfg, info, kind="post_view", reduction=None,
@@ -398,10 +418,8 @@ def _create_spectre_view(job, info, view_dir, cfg=None):
     """
     source = Path(info["source"])
     task = Path(job.get("task_dir") or "")
-    work = task / ".spectre2oa"
-    if work.exists():
-        shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True, exist_ok=True)
+    work = _new_staging_dir(task, ".spectre2oa")
+    work.mkdir(parents=True)
 
     staged = work / "netlist"
     text = source.read_text(encoding="utf-8", errors="replace")
@@ -432,31 +450,34 @@ def _create_spectre_view(job, info, view_dir, cfg=None):
                                     missing, port_info,
                                     "cdsTextTo5x not found on PATH")
     temp_dir = _new_temp_view(view_dir)
-    log = work / "cdsTextTo5x.log"
-    cmd = [exe, "-LIB", info["lib"], "-CELL", info["cell"], "-VIEW", temp_dir.name,
-           "-LANG", "spectre", "-CDSLIB", info["cdslib"], str(staged)]
-    with open(log, "w", encoding="utf-8", errors="replace") as fh:
-        fh.write(" ".join(cmd) + "\n\n")
-        fh.flush()
-        proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
-                              stderr=subprocess.STDOUT, timeout=1800)
-    if proc.returncode != 0 or not (temp_dir / "netlist.oa").is_file():
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
-        return _create_spectre_text(
-            job, cfg, info, view_dir, staged, companions, missing, port_info,
-            "cdsTextTo5x failed (exit %d):\n%s" % (proc.returncode, tail))
+    try:
+        log = work / "cdsTextTo5x.log"
+        cmd = [exe, "-LIB", info["lib"], "-CELL", info["cell"], "-VIEW", temp_dir.name,
+               "-LANG", "spectre", "-CDSLIB", info["cdslib"], str(staged)]
+        with open(log, "w", encoding="utf-8", errors="replace") as fh:
+            fh.write(" ".join(cmd) + "\n\n")
+            fh.flush()
+            proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
+                                  stderr=subprocess.STDOUT, timeout=1800)
+        if proc.returncode != 0 or not (temp_dir / "netlist.oa").is_file():
+            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
+            return _create_spectre_text(
+                job, cfg, info, view_dir, staged, companions, missing, port_info,
+                "cdsTextTo5x failed (exit %d):\n%s" % (proc.returncode, tail))
 
-    # Keep the view self-contained: real netlist and companions, not a symlink
-    # back into the task directory.
-    shutil.copy2(staged, temp_dir / "netlist")
-    for name in companions:
-        shutil.copy2(work / name, temp_dir / name)
-    scs = temp_dir / "spectre.scs"
-    if scs.is_symlink() or scs.exists():
-        scs.unlink()
-    shutil.copy2(staged, scs)
-    _swap_view(temp_dir, view_dir)
+        # Keep the view self-contained: real netlist and companions, not a symlink
+        # back into the task directory.
+        shutil.copy2(staged, temp_dir / "netlist")
+        for name in companions:
+            shutil.copy2(work / name, temp_dir / name)
+        scs = temp_dir / "spectre.scs"
+        if scs.is_symlink() or scs.exists():
+            scs.unlink()
+        shutil.copy2(staged, scs)
+        _swap_view(temp_dir, view_dir)
+
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
     master = view_dir / "netlist.oa"
     result = dict(info)
@@ -473,12 +494,15 @@ def _create_spectre_text(job, cfg, info, view_dir, staged, companions, missing,
                          port_info, reason):
     """Create the text-only Spectre view used before v0.2.2."""
     temp_dir = _new_temp_view(view_dir)
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(staged, temp_dir / "netlist")
-    for name in companions:
-        shutil.copy2(staged.parent / name, temp_dir / name)
-    (temp_dir / "master.tag").write_text(MASTER_TAG % "netlist", encoding="utf-8")
-    _swap_view(temp_dir, view_dir)
+    try:
+        temp_dir.mkdir()
+        shutil.copy2(staged, temp_dir / "netlist")
+        for name in companions:
+            shutil.copy2(staged.parent / name, temp_dir / name)
+        (temp_dir / "master.tag").write_text(MASTER_TAG % "netlist", encoding="utf-8")
+        _swap_view(temp_dir, view_dir)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
     master = view_dir / "netlist"
     result = dict(info)
     result.update(exists=True, created=now_iso(), size=master.stat().st_size,
@@ -492,7 +516,8 @@ def _create_spectre_text(job, cfg, info, view_dir, staged, companions, missing,
 
 
 def inspect_dspf_view(job, cfg, body=None, default_name=None,
-                      kind="post_view", reduction=None, source=None):
+                      kind="post_view", reduction=None, source=None, *,
+                      target_only=False):
     """Resolve a DSPF view target and report whether it already exists."""
     body = body or {}
     cfg = cfg or {}
@@ -517,7 +542,9 @@ def inspect_dspf_view(job, cfg, body=None, default_name=None,
     cell_dir = lib_path / cell
     if not cell_dir.is_dir():
         raise ToolError("Cell directory not found: %s" % cell_dir)
-    view_dir = cell_dir / name
+    view_dir = cell_dir.resolve() / name
+    if target_only:
+        return {"view_path": str(view_dir)}
     exists = view_dir.is_dir() and any(view_dir.iterdir())
     info = {
         "exists": exists,
@@ -561,14 +588,17 @@ def create_dspf_view(job, cfg, source, body=None, default_name=None,
     source = Path(source)
     if not source.is_file():
         raise ToolError("DSPF source not found: %s" % source)
-    info = inspect_dspf_view(job, cfg, body=body, default_name=default_name)
-    view_dir = Path(info["view_path"])
-    if info["exists"] and not overwrite:
-        raise ToolError("DSPF view already exists: %s" % view_dir)
-    info["source"] = str(source)
-    return _create_dspf_oa(job, cfg, info, view_dir, work_name=work_name,
-                           kind=kind, reduction=reduction,
-                           work_root=work_root)
+    target = inspect_dspf_view(job, cfg, body=body, default_name=default_name,
+                               target_only=True)
+    view_dir = Path(target["view_path"])
+    with lock_for_path(view_dir, timeout=VIEW_LOCK_TIMEOUT):
+        info = inspect_dspf_view(job, cfg, body=body, default_name=default_name)
+        if info["exists"] and not overwrite:
+            raise ToolError("DSPF view already exists: %s" % view_dir)
+        info["source"] = str(source)
+        return _create_dspf_oa(job, cfg, info, view_dir,
+                               work_name=work_name, kind=kind,
+                               reduction=reduction, work_root=work_root)
 
 
 def _create_dspf_oa(job, cfg, info, view_dir, work_name=".dspf2oa",
@@ -583,10 +613,8 @@ def _create_dspf_oa(job, cfg, info, view_dir, work_name=".dspf2oa",
         raise ToolError("dspf2oa not found on PATH; cannot build an OA DSPF view")
     source = Path(info["source"])
     base = Path(work_root) if work_root else Path(job.get("task_dir") or "")
-    work = base / work_name
-    if work.exists():
-        shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True, exist_ok=True)
+    work = _new_staging_dir(base, work_name)
+    work.mkdir(parents=True)
 
     # The extraction deck may order the top-level ports differently from the
     # schematic CDL (T12 writes VDD VSS Y A for a symbol A VDD VSS Y).  ADE
@@ -609,41 +637,25 @@ def _create_dspf_oa(job, cfg, info, view_dir, work_name=".dspf2oa",
 
     # Build into a temporary view first: a failed run must leave the target
     # untouched. Only after the OA files exist do we swap it into place.
-    temp_name = info["view_name"] + "_pex88new"
-    temp_dir = view_dir.with_name(temp_name)
-    serial = 1
-    while temp_dir.exists():
-        serial += 1
-        temp_name = "%s_pex88new%d" % (info["view_name"], serial)
-        temp_dir = view_dir.with_name(temp_name)
-    cmd = [exe, "--file", str(ordered_source), "--lib", info["lib"],
-           "--view", temp_name, "--cdslib", info["cdslib"]]
-    log = work / "dspf2oa.log"
-    with open(log, "w", encoding="utf-8", errors="replace") as fh:
-        fh.write(" ".join(cmd) + "\n\n")
-        fh.flush()
-        proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
-                              stderr=subprocess.STDOUT, timeout=1800)
-    temp_master = temp_dir / "layout.oa"
-    if proc.returncode != 0 or not temp_master.is_file() or not (temp_dir / "data.dm").is_file():
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
-        raise ToolError("dspf2oa failed (exit %d):\n%s" % (proc.returncode, tail))
-    shutil.copy2(ordered_source, temp_dir / "design.dspf")
-
-    backup = None
-    if view_dir.exists():
-        backup = view_dir.with_name(view_dir.name + ".pex88bak")
-        shutil.rmtree(backup, ignore_errors=True)
-        view_dir.rename(backup)
+    temp_dir = _new_temp_view(view_dir)
     try:
-        temp_dir.rename(view_dir)
-    except Exception:
-        if backup is not None:
-            backup.rename(view_dir)
-        raise
-    if backup is not None:
-        shutil.rmtree(backup, ignore_errors=True)
+        cmd = [exe, "--file", str(ordered_source), "--lib", info["lib"],
+               "--view", temp_dir.name, "--cdslib", info["cdslib"]]
+        log = work / "dspf2oa.log"
+        with open(log, "w", encoding="utf-8", errors="replace") as fh:
+            fh.write(" ".join(cmd) + "\n\n")
+            fh.flush()
+            proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
+                                  stderr=subprocess.STDOUT, timeout=1800)
+        temp_master = temp_dir / "layout.oa"
+        if proc.returncode != 0 or not temp_master.is_file() or not (temp_dir / "data.dm").is_file():
+            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
+            raise ToolError("dspf2oa failed (exit %d):\n%s" % (proc.returncode, tail))
+        shutil.copy2(ordered_source, temp_dir / "design.dspf")
+
+        _swap_view(temp_dir, view_dir)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
     master = view_dir / "layout.oa"
     result = dict(info)
     result.update(exists=True, created=now_iso(), size=master.stat().st_size,
@@ -652,15 +664,15 @@ def _create_dspf_oa(job, cfg, info, view_dir, work_name=".dspf2oa",
     result.update(_write_meta(job, cfg, info, view_dir, kind=kind,
                               reduction=reduction))
     # Keep the short dspf2oa log in logs/ and remove the scratch directory.
-    # A caller-supplied work_root belongs to another user's job, so leave it.
+    # Keep per-request logs under a supplied root or when logs/ is absent.
     if work_root is None:
         try:
             log_dir = Path(job.get("task_dir") or "") / "logs"
             if log.is_file() and log_dir.is_dir():
-                kept = log_dir / ("%s_%s.log" % (work_name.strip("."), info["view_name"]))
+                kept = log_dir / ("%s_%s_%s.log" % (work_name.strip("."), info["view_name"], work.name))
                 shutil.copy2(log, kept)
                 result["log"] = str(kept)
-            shutil.rmtree(work, ignore_errors=True)
+                shutil.rmtree(work, ignore_errors=True)
         except OSError:
             pass
     return result
@@ -679,17 +691,8 @@ def _create_calview(job, cfg, info, view_dir):
     if not cdslib.is_file():
         raise ToolError("cds.lib not found: %s" % cdslib)
 
-    work = task / ".calview"
-    if work.exists():
-        shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(cdslib, work / "cds.lib")
-
-    backup = None
-    if view_dir.exists():
-        backup = view_dir.with_name(view_dir.name + ".pex88bak")
-        shutil.rmtree(backup, ignore_errors=True)
-        view_dir.rename(backup)
+    work = _new_staging_dir(task, ".calview")
+    work.mkdir(parents=True)
     cmd = ["fdiBA", "-system", "OA", "-64",
            "-calibreView", info["source"],
            "-cellMap", cellmap,
@@ -698,19 +701,23 @@ def _create_calview(job, cfg, info, view_dir):
            "-oaView", info["view_name"],
            "-schematicLibrary", info["lib"]]
     log = work / "calview.log"
-    with open(log, "w", encoding="utf-8", errors="replace") as fh:
-        fh.write(" ".join(cmd) + "\n\n")
-        fh.flush()
-        proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
-                              stderr=subprocess.STDOUT, timeout=3600)
-    master = view_dir / "sch.oa"
-    if proc.returncode != 0 or not master.is_file():
-        shutil.rmtree(view_dir, ignore_errors=True)
-        if backup is not None:
+    backup = _backup_view(view_dir)
+    try:
+        with open(log, "w", encoding="utf-8", errors="replace") as fh:
+            fh.write(" ".join(cmd) + "\n\n")
+            fh.flush()
+            proc = subprocess.run(cmd, cwd=str(work), stdout=fh,
+                                  stderr=subprocess.STDOUT, timeout=3600)
+        master = view_dir / "sch.oa"
+        if proc.returncode != 0 or not master.is_file():
+            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
+            raise ToolError("CalibreView generation failed (exit %d):\n%s" % (proc.returncode, tail))
+    except BaseException:
+        if view_dir.exists():
+            shutil.rmtree(view_dir, ignore_errors=True)
+        if backup is not None and backup.exists():
             backup.rename(view_dir)
-        tail = log.read_text(encoding="utf-8", errors="replace")[-1500:]
-        raise ToolError("CalibreView generation failed (exit %d):\n%s"
-                        % (proc.returncode, tail))
+        raise
     if backup is not None:
         shutil.rmtree(backup, ignore_errors=True)
     result = dict(info)

@@ -12,7 +12,7 @@
 
 | Symptom | Likely cause | Action |
 |---|---|---|
-| Browser shows `unauthorized` | Token missing or stale | Run `pex88 url` and open the printed address |
+| Browser shows `unauthorized` | Bootstrap cookie missing or expired | Open `pex88 url` output and enter the token at the browser prompt |
 | Cannot open the page | Service not running or wrong port | `pex88 status`, `pex88 restart`, check `~/.pex88/run/web.pid` |
 | Menu missing in Virtuoso | `pex88_menu.il` not loaded | In CIW: `load("/opt/pex88/current/skill/pex88_menu.il")` |
 | Menu opens but Technology is wrong | Old menu without the Technology field | Reload the menu, or pick `auto` and let `/api/infer-tech` decide |

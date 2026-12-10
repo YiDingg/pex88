@@ -72,6 +72,10 @@ class Prefs(unittest.TestCase):
     def test_bad_threads_ignored(self):
         config.save_form_prefs("t28", {"threads": "many"})
         self.assertNotIn("threads", self.read()["form_last"]["t28"])
+        config.save_form_prefs("t28", {"threads": True})
+        self.assertNotIn("threads", self.read()["form_last"]["t28"])
+        config.save_form_prefs("t28", {"threads": 1.5})
+        self.assertNotIn("threads", self.read()["form_last"]["t28"])
 
     def test_bad_temp_ignored(self):
         config.save_form_prefs("t28", {"temp": "hot"})
@@ -91,8 +95,13 @@ class CliIsolation(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp(prefix="pex88-cli-prefs-", dir=Path(__file__).parent))
         self.env = mock.patch.dict(os.environ, {"PEX88_HOME": str(self.home)})
         self.env.start()
+        # These tests cover CLI argument and preference behavior, not site ACLs.
+        # Keep the production fail-closed policy intact and isolate authorization.
+        self.access = mock.patch("pex88.profile.require_allowed")
+        self.access.start()
 
     def tearDown(self):
+        self.access.stop()
         self.env.stop()
         shutil.rmtree(self.home, ignore_errors=True)
 
@@ -116,6 +125,17 @@ class CliIsolation(unittest.TestCase):
                 mock.patch.object(cli, "_print"):
             pf.check.return_value = []
             self.assertEqual(cli.cmd_run(self.args(**overrides), cfg), 0)
+
+    def test_run_rejects_non_integer_cli_values_before_submission(self):
+        from pex88 import cli
+        cfg = config.load_config()
+        for key, value in (("threads", True), ("threads", 1.5),
+                           ("temp", False), ("temp", 0.5)):
+            with self.subTest(key=key, value=value):
+                with mock.patch.object(cli, "_submit_to_service") as submit:
+                    with self.assertRaises(SystemExit):
+                        cli.cmd_run(self.args(**{key: value}), cfg)
+                    submit.assert_not_called()
 
     def test_run_leaves_form_memory_untouched(self):
         self.run_cli()

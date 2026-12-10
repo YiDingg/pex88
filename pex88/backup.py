@@ -14,9 +14,11 @@ never has to guess what the old value was.  Failures are swallowed by the
 callers: a broken backup must not block a configuration save.
 """
 
-import filecmp
 import json
 import os
+import re
+import stat
+import tempfile
 import shutil
 import time
 from pathlib import Path
@@ -68,14 +70,24 @@ def store(site=False):
     base = default_root()
     candidate = Path(base).expanduser() / _user()
     try:
-        candidate.mkdir(parents=True, exist_ok=True)
-        probe = candidate / ".write-test"
-        probe.write_text("", encoding="utf-8")
-        probe.unlink()
-    except OSError:
-        candidate = Path.home() / ".pex88" / "backup"
-        candidate.mkdir(parents=True, exist_ok=True)
-    return candidate
+        return _private_store(candidate)
+    except (OSError, ValueError):
+        return _private_store(Path.home() / ".pex88" / "backup")
+
+
+def _private_store(path):
+    _bounded(path, missing=True)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _bounded(path)
+    if hasattr(os, "getuid"):
+        st = path.stat()
+        if st.st_uid != os.getuid():
+            raise PermissionError("snapshot store belongs to another user")
+        if stat.S_IMODE(st.st_mode) != 0o700:
+            path.chmod(0o700)
+    if not os.access(path, os.W_OK | os.X_OK):
+        raise PermissionError("snapshot store is not writable")
+    return path
 
 
 def _home():
@@ -83,25 +95,66 @@ def _home():
     return Path(override).expanduser() if override else Path.home() / ".pex88"
 
 
+def _registered(key):
+    if key in HOME_FILES + HOME_SUBDIR_FILES:
+        return True
+    return bool(re.fullmatch(
+        r"(?:kb/causes\.json|kb/(?:inbox|pending|archive)/[A-Za-z0-9_][A-Za-z0-9_.-]*\.json|"
+        r"site/(?:access\.yaml|site\.yaml|(?:hosts|technologies)/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:yaml|yml|json)))",
+        key,
+    ))
+
+
 def key_for(path, kb_dir=None, site_dir=None):
-    """Return the logical key of ``path``, or None when it is not covered."""
+    """Return the registered key of a state file."""
     path = Path(path).expanduser()
-    home = _home()
-    try:
-        rel = path.relative_to(home)
-        if str(rel) in HOME_FILES or str(rel).replace(os.sep, "/") in HOME_SUBDIR_FILES:
-            return str(rel).replace(os.sep, "/")
-        return None
-    except ValueError:
-        pass
-    for prefix, label in ((kb_dir or default_kb(), "kb"),
-                          (site_dir or default_site(), "site")):
+    for root, prefix in ((_home(), ""),
+                         (Path(kb_dir or default_kb()).expanduser(), "kb/"),
+                         (Path(site_dir or default_site()).expanduser(), "site/")):
         try:
-            rel = path.relative_to(Path(prefix).expanduser())
+            key = prefix + path.relative_to(root).as_posix()
         except ValueError:
             continue
-        return "%s/%s" % (label, str(rel).replace(os.sep, "/"))
+        if _registered(key):
+            return key
     return None
+
+
+def _bounded(path, *, file=False, missing=False):
+    """Require real directories and ordinary, unaliased files."""
+    for component in (*reversed(path.parents), path):
+        try:
+            st = component.lstat()
+        except FileNotFoundError:
+            if missing:
+                continue
+            raise
+        if component == path and file:
+            valid = stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+        else:
+            valid = stat.S_ISDIR(st.st_mode)
+        if (not valid or getattr(st, "st_file_attributes", 0) & 0x400):
+            raise ValueError("unsafe state path: %s" % component)
+    return path
+
+
+def _atomic_copy(source, target, *, metadata=None):
+    fd, name = tempfile.mkstemp(prefix=".pex88-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "r+b") as staged:
+            shutil.copy2(source, name)
+            os.fsync(staged.fileno())
+        if metadata is not None:
+            shutil.copystat(metadata, name)
+            if hasattr(os, "chown"):
+                st = metadata.stat()
+                os.chown(name, st.st_uid, st.st_gid)
+        if target.name == "token" or target.parent.name == "token":
+            os.chmod(name, 0o600)
+        os.replace(name, target)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
 
 
 def _safe(text):
@@ -109,7 +162,9 @@ def _safe(text):
 
 
 def _dest_dir(key):
-    return store() / "objects" / key
+    if not _registered(key):
+        raise ValueError("unregistered backup key: %s" % key)
+    return _bounded(store() / "objects" / key, missing=True)
 
 
 def _entries(directory):
@@ -117,8 +172,13 @@ def _entries(directory):
         return []
     items = []
     for item in sorted(directory.iterdir()):
-        if item.is_file() and not item.name.startswith("."):
-            items.append(item)
+        if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(?:-[0-9]{4})?__[\w.-]+", item.name):
+            continue
+        try:
+            _bounded(item, file=True)
+        except (OSError, ValueError):
+            continue
+        items.append(item)
     return items
 
 
@@ -141,38 +201,51 @@ def snapshot(path, reason="write", kb_dir=None, site_dir=None, force=False):
         return None
 
 
-def _snapshot(path, reason="write", kb_dir=None, site_dir=None, force=False):
+def _snapshot(path, reason="write", kb_dir=None, site_dir=None, force=False, covered=None):
     path = Path(path).expanduser()
     if not path.is_file():
         return None
     key = key_for(path, kb_dir=kb_dir, site_dir=site_dir)
     if key is None:
         return None
+    _bounded(path, file=True)
     directory = _dest_dir(key)
     directory.mkdir(parents=True, exist_ok=True)
     if not force:
         latest = _latest(directory)
         try:
-            if latest is not None and filecmp.cmp(path, latest, shallow=False):
+            if latest is not None and path.read_bytes() == latest.read_bytes():
+                if covered is not None:
+                    covered.add(key)
                 return None
         except OSError:
             pass
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%04d" % (time.time_ns() // 1000 % 10000)
     suffix = path.suffix if path.suffix else ""
     dest = directory / ("%s__%s%s" % (stamp, _safe(reason), suffix))
-    shutil.copy2(path, dest)
-    prune_key(directory)
+    _atomic_copy(path, dest)
+    os.utime(dest, None)
+    if not force:
+        prune_key(directory)
+    if covered is not None:
+        covered.add(key)
     return dest
 
 
 def snapshot_all(reason="cron", kb_dir=None, site_dir=None, site_only=False):
     """Snapshot every covered file; return a list of (key, snapshot path)."""
     written = []
+    covered = set()
     kb = Path(kb_dir or default_kb()).expanduser()
 
     def take(path):
         key = key_for(path, kb_dir=str(kb), site_dir=site_dir)
-        dest = snapshot(path, reason, kb_dir=str(kb), site_dir=site_dir)
+        try:
+            dest = _snapshot(path, reason, kb_dir=str(kb), site_dir=site_dir,
+                             covered=covered)
+        except Exception as exc:
+            log_error(path, exc)
+            return
         if dest and key:
             written.append((key, dest))
 
@@ -191,7 +264,8 @@ def snapshot_all(reason="cron", kb_dir=None, site_dir=None, site_only=False):
         for current in sorted(policies.rglob("*")):
             if current.is_file() and not current.name.startswith("."):
                 take(current)
-    write_heartbeat(reason, written)
+    if not site_only:
+        write_heartbeat(reason, written, covered=covered)
     return written
 
 
@@ -223,28 +297,36 @@ def heartbeat_path():
     return store() / HEARTBEAT
 
 
-def write_heartbeat(reason, written):
+def write_heartbeat(reason, written, covered=None):
     """Mark that the baseline machinery ran, so staleness is detectable."""
     data = {
         "at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "epoch": int(time.time()),
         "reason": reason,
         "written": len(written),
-        "keys": sorted({key for key, _ in written}),
+        "keys": sorted(covered if covered is not None else {key for key, _ in written}),
     }
     target = heartbeat_path()
-    tmp = target.with_name(target.name + ".tmp")
+    staged = None
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                       encoding="utf-8")
-        os.replace(str(tmp), str(target))
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False,
+                                         dir=target.parent, prefix=".heartbeat-") as handle:
+            staged = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write(chr(10))
+        os.replace(staged, target)
     except OSError as exc:
         log_error(target, exc)
+    finally:
+        if staged is not None and staged.exists():
+            staged.unlink()
 
 
 def read_heartbeat():
     try:
-        return json.loads(heartbeat_path().read_text(encoding="utf-8"))
+        path = _bounded(heartbeat_path(), file=True)
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
     except Exception:
         return {}
 
@@ -261,7 +343,10 @@ def health(stale_hours=STALE_HOURS):
             age = None
     if not hb:
         reasons.append("no baseline heartbeat yet (the daily job has not run)")
-    elif age is not None and age > stale_hours:
+    elif age is None or not 0 <= age < float("inf"):
+        reasons.append("invalid baseline heartbeat time")
+        age = None
+    elif age > stale_hours:
         reasons.append("last baseline %.1f h ago (limit %d h)" % (age, stale_hours))
 
     try:
@@ -282,13 +367,19 @@ def health(stale_hours=STALE_HOURS):
         reasons.append("%d snapshot error(s) in the last 24 h" % recent)
 
     try:
-        probe = store() / ".health"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-    except OSError:
+        store()
+    except (OSError, ValueError):
         reasons.append("store is not writable")
 
+    keys = hb.get("keys", [])
+    if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+        keys = []
+        reasons.append("invalid baseline coverage keys")
+    required = {key for key in HOME_FILES if (_home() / key).is_file()}
+    if hb and not required.issubset(keys):
+        reasons.append("baseline missing keys: %s" % ", ".join(sorted(required - set(keys))))
     return {
+        "keys": keys,
         "ok": not reasons,
         "reasons": reasons,
         "heartbeat": hb.get("at", ""),
@@ -326,8 +417,8 @@ def prune(keep_days=KEEP_DAYS):
     removed = 0
     if root.is_dir():
         for directory in sorted(root.rglob("*")):
-            if directory.is_dir():
-                removed += prune_key(directory, keep_days=keep_days)
+            if directory.is_dir() and _registered(directory.relative_to(root).as_posix()):
+                removed += prune_key(_bounded(directory), keep_days=keep_days)
     return removed
 
 
@@ -339,7 +430,9 @@ def entries(key=None):
                               if root.is_dir() else [])
     result = {}
     for name in keys:
-        directory = root / name
+        if not _registered(name):
+            continue
+        directory = _bounded(root / name, missing=True)
         rows = []
         for item in _entries(directory):
             stamp, _, rest = item.name.partition("__")
@@ -356,22 +449,40 @@ def entries(key=None):
 
 def restore(key, stamp, kb_dir=None, site_dir=None):
     """Write one snapshot back over the live file; the live file is kept first."""
+    target = _bounded(_live_path(key, kb_dir=kb_dir, site_dir=site_dir),
+                      file=True, missing=True)
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(?:-[0-9]{4})?", stamp):
+        raise ValueError("invalid snapshot stamp")
     directory = _dest_dir(key)
-    matches = [p for p in _entries(directory) if p.name.startswith(stamp)]
-    if not matches:
-        raise FileNotFoundError("no snapshot %s for %s" % (stamp, key))
-    source = matches[-1]
-    target = _live_path(key, kb_dir=kb_dir, site_dir=site_dir)
-    if target is None:
-        raise FileNotFoundError("cannot map %s back to a live path" % key)
-    if target.is_file():
-        snapshot(target, "before-restore", kb_dir=kb_dir, site_dir=site_dir, force=True)
+    matches = [p for p in _entries(directory) if p.name.partition("__")[0] == stamp]
+    if len(matches) != 1:
+        raise FileNotFoundError("no unique snapshot %s for %s" % (stamp, key))
+    source = _bounded(matches[0], file=True)
+    if target.suffix and source.suffix != target.suffix:
+        raise ValueError("snapshot suffix does not match backup key")
+    if target.suffix == ".json":
+        with source.open(encoding="utf-8") as handle:
+            if not isinstance(json.load(handle), dict):
+                raise ValueError("snapshot must contain a JSON object")
+    elif target.suffix in {".yaml", ".yml"}:
+        import yaml
+        with source.open(encoding="utf-8") as handle:
+            if not isinstance(yaml.safe_load(handle), dict):
+                raise ValueError("snapshot must contain a YAML mapping")
+    elif not source.read_text(encoding="utf-8").strip():
+        raise ValueError("empty token snapshot")
+    exists = target.is_file()
+    if exists and _snapshot(target, "before-restore", kb_dir=kb_dir,
+                            site_dir=site_dir, force=True) is None:
+        raise OSError("could not preserve the current object")
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    _atomic_copy(source, target, metadata=target if exists else None)
     return target
 
 
 def _live_path(key, kb_dir=None, site_dir=None):
+    if not _registered(key):
+        raise ValueError("unregistered backup key: %s" % key)
     home = _home()
     if key in HOME_FILES or key in HOME_SUBDIR_FILES:
         return home / key

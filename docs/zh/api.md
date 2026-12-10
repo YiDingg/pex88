@@ -1,16 +1,18 @@
 # 本地 HTTP API
 
-Web 服务在 `127.0.0.1:<port>` 上提供 JSON API，面向本机自动化，不面向远程客户端。每个请求都要带本账号 token，可放在 `?token=...` 或打开 `pex88 url` 后得到的 cookie 里。
+Web 服务在 `127.0.0.1:<port>` 上提供 JSON API，面向本机自动化，不面向远程客户端。首次认证通过 `X-PEX88-Token` 请求头提交本账号 token，服务随后设置 HttpOnly cookie。query-string token 会被拒绝。
 
 ## 1. 认证
 
 ```bash
-URL=$(pex88 url)
-TOKEN=${URL##*token=}
-curl -s "http://127.0.0.1:8901/api/config?token=$TOKEN"
+TOKEN=$(cat ~/.pex88/token)
+curl -s -c ~/.pex88/api-cookies.txt \
+  -H "X-PEX88-Token: $TOKEN" \
+  http://127.0.0.1:8901/api/auth -X POST
+curl -s -b ~/.pex88/api-cookies.txt http://127.0.0.1:8901/api/config
 ```
 
-token 缺失或过期返回 `401`，正文为 `PEX88: unauthorized. Open the URL printed by: pex88 url`。
+缺失或过期的凭据返回 `401`。不要把 token 放进 URL 或日志。
 
 ## 2. GET 接口
 
@@ -47,11 +49,13 @@ token 缺失或过期返回 `401`，正文为 `PEX88: unauthorized. Open the URL
 | `/api/jobs/<id>/open-folder` | 在桌面上打开任务目录 |
 | `/api/jobs/<id>/create-view` | 创建后仿视图 |
 | `/api/jobs/<id>/check-view` | 检查后仿视图名 |
+| `/api/restart` | 仅在本账号 Web 队列空闲时安排重启。任务排队、运行、取消中、收尾中，或已安排重启时，返回 `409`，不改变服务和队列；已安排重启返回 `200`。 |
 
 ## 4. 示例
 
 ```bash
-curl -s -X POST "http://127.0.0.1:8901/api/run?token=$TOKEN" \
+curl -s -X POST http://127.0.0.1:8901/api/run \
+  -b ~/.pex88/api-cookies.txt \
   -H "Content-Type: application/json" \
   -d '{"technology":"t28","cell":"INV_X2",
        "gds":"/work/me/in/INV_X2.gds",

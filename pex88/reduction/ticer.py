@@ -33,7 +33,7 @@ def _build_local(graph):
     external = sum(v for _, _, v in graph.external_caps)
     target = max(0.0, graph.source_total_c - external)
     current = sum(caps.values())
-    if current > 0 and target > 0:
+    if current > 0:
         factor = target / current
         caps = {node: value * factor for node, value in caps.items()}
     elif current <= 0 and target > 0 and graph.terminals:

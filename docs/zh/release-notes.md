@@ -6,7 +6,7 @@
 
 | 版本 | 变更 |
 |---|---|
-| v0.8.7 | 顶栏显示 Web 服务的常驻内存 (每 5 s 刷新) 与 Restart 按钮，按钮调用 `pex88 restart`；提参子进程不受影响 |
+| v0.8.7 | 顶栏显示 Web 服务的常驻内存 (每 5 s 刷新) 与 Restart 按钮，按钮调用 `pex88 restart`；当前版本的重启行为见 [本地 HTTP API](api.md) |
 | v0.8.0 | 后端选择与 deck 模板移入工艺 profile: `backend_flavor`、`deck_family`、GF45 LVS/StarRC 的 `${...}` 模板与 schema 校验 |
 | v0.7.15 | RC topology 默认显示版图背景 |
 | v0.7.14 | RC results 的 Coupling C 不再被截断；Top nets 增加 Ground C 排序，条形宽度保留一位小数 |
