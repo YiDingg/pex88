@@ -243,6 +243,12 @@ function bind() {
   $("ask-modal").addEventListener("click", (ev) => {
     if (ev.target === $("ask-modal")) closeAskModal(false);
   });
+  $("xcell-gate").addEventListener("click", () => closeXcellModal("gate"));
+  $("xcell-continue").addEventListener("click", () => closeXcellModal("continue"));
+  $("xcell-cancel").addEventListener("click", () => closeXcellModal(null));
+  $("xcell-modal").addEventListener("click", (ev) => {
+    if (ev.target === $("xcell-modal")) closeXcellModal(null);
+  });
   $("ok-close").addEventListener("click", closeOkModal);
   $("ok-modal").addEventListener("click", (ev) => {
     if (ev.target === $("ok-modal")) closeOkModal();

@@ -284,13 +284,26 @@ def _xcell_hits(cdl_text, xcell_text):
     for raw in xcell_text.splitlines():
         item = _list_entry(raw)
         if item:
-            patterns.append(item.split()[-1])
+            # T12 rows are "pattern model flags"; T28 rows are just the pattern.
+            patterns.append(item.split()[0])
     if not patterns:
         return {}
     hits = {}
+    # Count only the first .SUBCKT block: T28 CDLs wrap the model in a helper
+    # subckt, and scanning every block would count the same device twice.
+    in_top = False
+    seen_subckt = 0
     for raw in cdl_text.splitlines():
         line = raw.strip()
-        if not line or line[:1] in ("*", ".") or line[:1].lower() != "x":
+        low = line.lower()
+        if low.startswith(".subckt"):
+            seen_subckt += 1
+            in_top = seen_subckt == 1
+            continue
+        if low.startswith(".ends"):
+            in_top = False
+            continue
+        if not in_top or not line or line[:1] in ("*", ".") or line[:1].lower() != "x":
             continue
         tokens = line.split()
         if len(tokens) < 2:
@@ -307,6 +320,28 @@ def _xcell_hits(cdl_text, xcell_text):
                 hits[model] = hits.get(model, 0) + 1
                 break
     return hits
+
+def xcell_hits_for(tech, cdl_path):
+    """Scan a CDL file against the technology's PDK xcell list.
+
+    Used by the Web preflight so the dialog can appear before the job starts.
+    """
+    settings = (tech or {}).get("settings") or {}
+    deck = settings.get("deck")
+    if not deck or not cdl_path:
+        return {}
+    listed = Path(deck).parent / "xcell"
+    if not listed.is_file():
+        return {}
+    cdl = Path(cdl_path)
+    if not cdl.is_file():
+        return {}
+    try:
+        return _xcell_hits(cdl.read_text(encoding="utf-8", errors="replace"),
+                           listed.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return {}
+
 
 def _stage_tsmc(task, tech, cell, fmt, level, family, temp=27, corner=None, lvs=None,
                  xcell=None, hcell=None):
@@ -421,6 +456,19 @@ def _lvs_source_detail(task):
     return "; ".join(errors[:6])
 
 
+def _command_output(result):
+    """Accept run_cmd's (rc, text) tuple; tolerate mocks returning None or text."""
+    if isinstance(result, tuple) and len(result) > 1:
+        return result[1] if isinstance(result[1], str) else ""
+    return result if isinstance(result, str) else ""
+
+
+def _extraction_mode(text):
+    """Read Calibre's `PEX EXTRACTION MODE` line from a stage log."""
+    match = re.search(r"PEX EXTRACTION MODE:\s*(.+)", text or "")
+    return match.group(1).strip() if match else ""
+
+
 def _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=None):
     _stage(update, task, "lvs", 15)
     lvs_deck = Path(task) / "decks" / "lvs.deck"
@@ -458,17 +506,21 @@ def _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=None):
     _stage(update, task, "phdb", 45)
     _run([profile.tool_command(cfg, "calibre"), family_flag, "-phdb"] + ext_xcell + ext_hcell
          + [str(pex_deck)], task, cfg, update)
+    mode = ""
     if family == "t28":
         _stage(update, task, "pdb", 55)
-        _run([profile.tool_command(cfg, "calibre"), family_flag, "-pdb", "-rcc"] + ext_xcell
-             + [str(pex_deck)], task, cfg, update)
+        pdb_result = _run([profile.tool_command(cfg, "calibre"), family_flag, "-pdb", "-rcc"] + ext_xcell
+                          + [str(pex_deck)], task, cfg, update)
+        mode = _extraction_mode(_command_output(pdb_result))
         _stage(update, task, "format", 75)
         _run([profile.tool_command(cfg, "calibre"), family_flag, "-fmt", "-rcc"] + gate_fmt + ext_xcell
              + [str(pex_deck)], task, cfg, update)
     else:
         _stage(update, task, "extract", 60)
-        _run([profile.tool_command(cfg, "calibre"), family_flag, "-rcc", "-turbo", str(threads)]
-             + gate_fmt + ext_xcell + [str(pex_deck)], task, cfg, update)
+        ext_result = _run([profile.tool_command(cfg, "calibre"), family_flag, "-rcc", "-turbo", str(threads)]
+                          + gate_fmt + ext_xcell + [str(pex_deck)], task, cfg, update)
+        mode = _extraction_mode(_command_output(ext_result))
+    return mode
 
 
 def _apply_filters(deck, filters):
@@ -587,33 +639,30 @@ def run(job, cfg, update, tech_id):
     flavor = backend_flavor(tech, tech_id)
     family = deck_family(tech, tech_id)
     corner = spec.get("corner") or tech["default_corner"]
+    extraction_mode, xcell_hits, acknowledged, warnings = "", {}, False, []
     if flavor == "gf22":
         _run_gf22(task, cfg, update, tech, cell, threads, fmt, level,
                   corner, temp, spec.get("lvs_filter"), lvs)
     else:
         xcell, hcell = spec.get("xcell"), spec.get("hcell")
+        acknowledged = spec.get("xcell_ack") == "continue"
+        if level != "gate" and family in ("t28", "t12"):
+            xcell_hits = xcell_hits_for(tech, cdl)
+            if xcell_hits:
+                summary = ", ".join("%s x%d" % (k, v) for k, v in sorted(xcell_hits.items()))
+                if not acknowledged:
+                    raise ToolError(
+                        "transistor-level extraction keeps xcell-listed devices as compact "
+                        "models while their layout is extracted again (%s); use --level gate "
+                        "or --force to accept the bias" % summary)
+                msg = ("transistor-level extraction keeps xcell-listed devices as compact "
+                       "models while their layout is extracted again: %s" % summary)
+                log.warn(msg)
+                _log(task, "WARNING: " + msg)
+                warnings.append(msg)
         _stage_tsmc(task, tech, cell, fmt, level, family, temp, corner, lvs,
                     xcell=xcell, hcell=hcell)
-        warnings = []
-        if level != "gate" and family == "t28":
-            listed = Path(task) / "pdk" / "xcell"
-            cdl_text = listed_text = ""
-            if listed.is_file():
-                try:
-                    cdl_text = cdl.read_text(encoding="utf-8", errors="replace")
-                    listed_text = listed.read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    cdl_text = listed_text = ""
-            if cdl_text and listed_text:
-                hits = _xcell_hits(cdl_text, listed_text)
-                if hits:
-                    msg = ("transistor-level extraction keeps xcell-listed devices as "
-                           "compact models while their layout is extracted again: %s"
-                           % ", ".join("%s x%d" % (k, v) for k, v in sorted(hits.items())))
-                    log.warn(msg)
-                    _log(task, "WARNING: " + msg)
-                    warnings.append(msg)
-        _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=hcell)
+        extraction_mode = _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=hcell)
 
     _, ext = _netlist_format(fmt)
     # Site settings can declare verified aliases for a specific corner/format.
@@ -628,8 +677,16 @@ def run(job, cfg, update, tech_id):
     report = paths.lvs_report(task, cell)
     outputs = {"netlist": str(output), "format": fmt, "level": level,
                "report": str(report) if report.is_file() else ""}
+    if isinstance(extraction_mode, str) and extraction_mode:
+        outputs["extraction_mode"] = extraction_mode
     if warnings:
         outputs["warnings"] = warnings
+    if xcell_hits:
+        outputs["xcell_hits"] = xcell_hits
+        outputs["xcell_ack"] = "continue" if acknowledged else ""
+    if (isinstance(extraction_mode, str) and extraction_mode
+            and re.search(r"TRANSISTOR", extraction_mode, re.I) and level == "gate"):
+        _log(task, "WARNING: gate level requested but Calibre reported %s" % extraction_mode)
     update(stage_status="done", stage_finished=now_iso(), progress=100,
            outputs=outputs)
     _log(task, "Extraction complete: %s (%d bytes, %s/%s)" %

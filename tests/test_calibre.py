@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pex88.backends.calibre import (_apply_filters, _gf22_deck, _link_or_copy,
-                                    _merge_into, _netlist_format, _patch_tsmc_deck,
-                                    _resolve_output, _run_tsmc,
-                                    _stage_rules, _xcell_hits)
+from pex88.backends.calibre import (_apply_filters, _extraction_mode, _gf22_deck,
+                                    _link_or_copy, _merge_into, _netlist_format,
+                                    _patch_tsmc_deck, _resolve_output, _run_tsmc,
+                                    _stage_rules, _xcell_hits, xcell_hits_for)
 from pex88.config import DEFAULTS
 from pex88.technologies import DEFAULT_TECHNOLOGY, public_technologies, technology
 from pex88.util import ToolError
@@ -413,3 +413,36 @@ class RunTsmcLists(unittest.TestCase):
         calls = self._run("gate", hcell=False)
         for argv in calls:
             self.assertNotIn("-hcell", argv)
+
+
+class ExtractionModeTests(unittest.TestCase):
+    def test_parses_both_modes(self):
+        self.assertEqual(_extraction_mode("//  PEX EXTRACTION MODE: GATE-LEVEL\n"), "GATE-LEVEL")
+        self.assertEqual(
+            _extraction_mode("noise\n//  PEX EXTRACTION MODE: FLAT-(TRANSISTOR LEVEL)\n"),
+            "FLAT-(TRANSISTOR LEVEL)")
+        self.assertEqual(_extraction_mode(""), "")
+
+
+class XcellPreflightTests(unittest.TestCase):
+    def test_matches_pdk_list_for_both_families(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            deckdir = root / "lvs"
+            deckdir.mkdir()
+            (deckdir / "xcell").write_text(
+                "# comment\ncfmom_2t_p80\n"
+                "mimcap_sin_*\tmimcap_sin\t-PCDEF -I\n", encoding="utf-8")
+            cdl = root / "top.cdl"
+            cdl.write_text(
+                ".SUBCKT top PLUS MINUS\n"
+                "X0 PLUS MINUS cfmom_2t_p80 nr=24 lr=1u\n"
+                "X1 PLUS MINUS mimcap_sin_10m_u w=1u l=1u\n"
+                ".ENDS\n"
+                ".SUBCKT helper PLUS MINUS\n"
+                "X0 PLUS MINUS cfmom_2t_p80\n"
+                ".ENDS\n", encoding="utf-8")
+            tech = {"settings": {"deck": str(deckdir / "calibre.lvs")}}
+            self.assertEqual(xcell_hits_for(tech, cdl),
+                             {"cfmom_2t_p80": 1, "mimcap_sin_10m_u": 1})
+            self.assertEqual(xcell_hits_for({"settings": {}}, cdl), {})

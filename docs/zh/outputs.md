@@ -68,3 +68,17 @@ Calibre 工艺 (T28/T12/GF22) 成功后会：
 - 要换设置重跑，提交新任务并用 `--task-dir` 指向旧任务；PEX88 只把它当 GDS/CDL 来源，不当作输出目录。
 - 不要在同一个任务目录里并发跑两个任务：Calibre 会写 `svdb/`，并发会互相破坏。
 - 读别人账号的任务时，读其 `job.json` 与任务目录；写操作需要对目录有权限。
+
+## 7. 任务记录字段
+
+`<out_root>/.pex88/jobs/<job_id>/job.json` 的 `outputs` 保存解析后的结果：
+
+| 字段 | 含义 |
+|---|---|
+| `netlist` / `format` / `level` | 产物路径与请求的设置 |
+| `report` | 生成了 LVS 报告时的路径 |
+| `extraction_mode` | Calibre 的 `PEX EXTRACTION MODE` 行，例如 `GATE-LEVEL` 或 `FLAT-(TRANSISTOR LEVEL)` |
+| `warnings` | 可读警告，包括 xcell 重复抽取提示 |
+| `xcell_hits` / `xcell_ack` | T28/T12 晶体管级任务命中的器件，以及用户是否仍选择继续 |
+
+View details 会显示提取模式与命中的 xcell 器件，便于事后判断网表是否带翻倍偏差。

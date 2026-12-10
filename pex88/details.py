@@ -568,6 +568,15 @@ def _setup_items(job, cfg, spec, cell):
         {"label": "Mode", "value": "Virtuoso library" if spec.get("mode") == "lib" else "GDS + CDL files"},
         {"label": "Cell", "value": cell},
     ]
+    outputs = job.get("outputs") or {}
+    if outputs.get("extraction_mode"):
+        items.append({"label": "Extraction mode", "value": outputs["extraction_mode"]})
+    if outputs.get("xcell_hits"):
+        hits = ", ".join("%s x%d" % (name, count)
+                         for name, count in sorted(outputs["xcell_hits"].items()))
+        if outputs.get("xcell_ack") == "continue":
+            hits += " (continued anyway)"
+        items.append({"label": "xcell devices", "value": hits})
     if spec.get("mode") == "lib":
         items.append({"label": "Library", "value": spec.get("lib") or ""})
         try:
