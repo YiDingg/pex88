@@ -27,6 +27,7 @@ class RCGraph:
     external_caps: List[Tuple[str, str, float]]
     source_total_c: float
     warnings: List[str] = field(default_factory=list)
+    negative_r: int = 0
 
     def g_matrix(self):
         n = len(self.nodes)
@@ -186,8 +187,11 @@ def build(net: NetData, ground_net: str = "", node_net=None,
         _add_node(nodes, index, pin.node)
 
     r_edges = []
+    negative_r = 0
     for a, b, r in net.resistors:
         if r <= 0:
+            if r < 0:
+                negative_r += 1
             warnings.append("skipped non-positive resistor %s-%s" % (a, b))
             continue
         r_edges.append((index[a], index[b], r))
@@ -264,4 +268,5 @@ def build(net: NetData, ground_net: str = "", node_net=None,
         external_caps=external,
         source_total_c=total,
         warnings=warnings,
+        negative_r=negative_r,
     )

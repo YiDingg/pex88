@@ -69,6 +69,8 @@ def _reduce_name(name):
             kcc=_G["kcc"], max_nodes=_G["max_nodes"],
             max_r_error=_G["max_r_error"], algorithm=_G["algorithm"],
             ground_mode=_G["ground_mode"], is_ground=(name == _G["ground"]))
+    except core.UnsafeNet as exc:
+        return name, None, str(exc)
     except core.TooLarge as exc:
         return name, None, str(exc)
     except Exception as exc:  # keep one bad net from killing the plan

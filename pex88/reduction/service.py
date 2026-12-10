@@ -679,6 +679,9 @@ def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=0.25,
                         kcc=kcc, max_nodes=max_nodes, max_r_error=max_r_error,
                         tick=tick, algorithm=algorithm, ground_mode=ground_mode,
                         is_ground=(name == ground))
+                except core.UnsafeNet as exc:
+                    skipped.append({"net": name, "reason": str(exc)})
+                    continue
                 except core.TooLarge as exc:
                     skipped.append({"net": name, "reason": str(exc)})
                     continue

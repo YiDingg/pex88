@@ -14,6 +14,10 @@ class TooLarge(ValueError):
     pass
 
 
+class UnsafeNet(ValueError):
+    """A net that reduction cannot represent faithfully; keep it as-is."""
+
+
 @dataclass
 class NetReduction:
     name: str
@@ -521,10 +525,17 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
     if is_ground:
         if ground_mode == "ideal":
             return _ideal_ground(graph)
+    if graph.negative_r:
+        # graph.build drops r <= 0, so a net with negative resistors is no
+        # longer the net that Calibre wrote.  Keep the source net unreduced.
+        raise UnsafeNet(
+            "%s has %d negative resistor(s); kept unreduced" % (
+                graph.name, graph.negative_r))
+    if is_ground:
         if ground_mode == "rc_sparse":
             if len(graph.nodes) > max_nodes:
                 from . import ticer
-                return ticer.reduce_ticer(graph, tick=tick, max_degree=6)
+                return ticer.reduce_ticer(graph, tick=tick)
             return _tree_reduction(graph, _terminal_model(graph))
         return _reduce_legacy(graph, kcc=kcc, max_nodes=max_nodes,
                               max_r_error=max_r_error, tick=tick)
@@ -536,10 +547,10 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
                               max_r_error=max_r_error, tick=tick)
     if algorithm == "ticer_sparse":
         from . import ticer
-        return ticer.reduce_ticer(graph, tick=tick, max_degree=8)
+        return ticer.reduce_ticer(graph, tick=tick)
     if len(graph.nodes) > max_nodes:
         from . import ticer
-        return ticer.reduce_ticer(graph, tick=tick, max_degree=8)
+        return ticer.reduce_ticer(graph, tick=tick)
     model = _terminal_model(graph)
     if not model["reps"]:
         return None
@@ -547,7 +558,7 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
         result = _tree_reduction(graph, model)
         if auto and result.r_error > 0.5:
             from . import ticer
-            return ticer.reduce_ticer(graph, tick=tick, max_degree=8)
+            return ticer.reduce_ticer(graph, tick=tick)
         return result
     if algorithm == "kstar":
         return _kstar_reduction(graph, model)

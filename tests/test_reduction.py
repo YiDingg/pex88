@@ -163,7 +163,7 @@ class Reduction(unittest.TestCase):
     def test_negative_elements_are_skipped_with_warning(self):
         net = NetData(name="N", total_c=1e-15)
         net.terminals = ["A", "B"]
-        net.resistors = [("A", "B", -1.0), ("A", "B", 100.0)]
+        net.resistors = [("A", "B", 100.0)]
         net.capacitors = [("A", None, -1e-15, "ground"),
                           ("A", None, 1e-15, "ground")]
         result = core.reduce_graph(graph.build(net))
@@ -281,14 +281,47 @@ class Algorithms(unittest.TestCase):
         self.assertAlmostEqual(sum(result.c_nodes.values()), result.total_c,
                                places=24)
 
-    def test_ticer_sparse_prunes_edges(self):
-        g = self.hub_net(12)
-        dense = ticer.reduce_ticer(g)
-        sparse = ticer.reduce_ticer(g, max_degree=4)
-        self.assertLess(len(sparse.r_edges), len(dense.r_edges))
-        connected = ({a for a, _, _ in sparse.r_edges}
-                     | {b for _, b, _ in sparse.r_edges})
-        self.assertTrue(set(sparse.terminals) <= connected)
+    def mesh_net(self):
+        net = NetData(name="M", total_c=1e-14)
+        size = 4
+        for i in range(size):
+            for j in range(size):
+                node = "g%d_%d" % (i, j)
+                net.capacitors.append((node, None, 0.1e-15, "ground"))
+                if i + 1 < size:
+                    net.resistors.append((node, "g%d_%d" % (i + 1, j), 3.0))
+                if j + 1 < size:
+                    net.resistors.append((node, "g%d_%d" % (i, j + 1), 5.0))
+        net.terminals = ["g0_0", "g0_3", "g3_0", "g3_3",
+                         "g0_1", "g1_0", "g3_1", "g1_3"]
+        return net
+
+    def test_ticer_preserves_terminal_resistance(self):
+        net = self.mesh_net()
+        g = graph.build(net)
+        result = ticer.reduce_ticer(g)
+        reduced = graph.build(NetData(
+            name="M", total_c=1e-14, terminals=list(result.terminals),
+            resistors=[(a, b, r) for a, b, r in result.r_edges]))
+        want = core._terminal_model(g)
+        got = core._terminal_model(reduced)
+        names = list(net.terminals)
+        wpos = [names.index(n) for n in want["reps"]]
+        gpos = [names.index(n) for n in got["reps"]]
+        for i in range(len(wpos)):
+            for j in range(i + 1, len(wpos)):
+                ref = want["group_r"][wpos[i]][wpos[j]]
+                val = got["group_r"][gpos[i]][gpos[j]]
+                self.assertAlmostEqual(val / ref, 1.0, places=6)
+
+    def test_negative_resistor_net_is_kept(self):
+        net = NetData(name="NEG", total_c=1e-15)
+        net.terminals = ["a", "b"]
+        net.resistors.append(("a", "b", 10.0))
+        net.resistors.append(("a", "m", -2.0))
+        net.capacitors.append(("a", None, 1e-15, "ground"))
+        with self.assertRaises(core.UnsafeNet):
+            core.reduce_graph(graph.build(net))
 
     def test_ideal_ground_ties_each_pin(self):
         result = core.reduce_graph(self.hub_net(10), ground_mode="ideal",
