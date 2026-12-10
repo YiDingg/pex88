@@ -111,6 +111,9 @@ def cmd_run(args, cfg):
         "task_dir": args.task_dir,
         "power_nets": args.power_nets,
         "lvs_filter": args.lvs_filter,
+        "xcell": getattr(args, "xcell", None),
+        "hcell": getattr(args, "hcell", None),
+        "xcell_ack": "continue" if getattr(args, "force", False) else "",
         "corner": corner,
         "lvs": {"virtual_connect": args.lvs_virtual_connect or
                 lvs_settings(cfg, tech["id"])["virtual_connect"]},
@@ -222,6 +225,9 @@ def cmd_batch(args, cfg):
         "out_root": args.out_root or tech["out_root"],
         "power_nets": args.power_nets,
         "lvs_filter": args.lvs_filter,
+        "xcell": getattr(args, "xcell", None),
+        "hcell": getattr(args, "hcell", None),
+        "xcell_ack": "continue" if getattr(args, "force", False) else "",
         "lvs": {"virtual_connect": args.lvs_virtual_connect or
                 lvs_settings(cfg, tech["id"])["virtual_connect"]},
         "temp": batch_temp,
@@ -1108,6 +1114,10 @@ def build_parser():
     r.add_argument("--power-nets", "--power-ground-nets", dest="power_nets", default="")
     r.add_argument("--lvs-filter", action="append", default=[],
                    help="Opt-in LVS FILTER line, e.g. 'egncap OPEN' (GF22)")
+    r.add_argument("--xcell", help="Extra xcell list merged with the PDK one (needed for --level gate)")
+    r.add_argument("--hcell", help="hcell list passed to LVS and xRC for gate-level extraction")
+    r.add_argument("--force", action="store_true",
+                   help="Continue transistor-level extraction despite xcell-listed devices")
     r.add_argument("--corner")
     r.add_argument("--lvs-virtual-connect", choices=LVS_VC_MODES,
                    help="Virtual connect: off, power_ground (default) or all_nets")
@@ -1137,6 +1147,10 @@ def build_parser():
     b.add_argument("--out-root")
     b.add_argument("--power-nets", "--power-ground-nets", dest="power_nets", default="")
     b.add_argument("--lvs-filter", action="append", default=[])
+    b.add_argument("--xcell", help="Extra xcell list merged with the PDK one")
+    b.add_argument("--hcell", help="hcell list for gate-level extraction")
+    b.add_argument("--force", action="store_true",
+                   help="Continue transistor-level extraction despite xcell-listed devices")
     b.add_argument("--temp", type=int)
     b.add_argument("--threads", type=int)
     b.add_argument("--auto-schrc-plan", action="store_true",

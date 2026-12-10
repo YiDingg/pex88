@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pex88.backends.calibre import (_apply_filters, _gf22_deck, _link_or_copy,
-                                    _netlist_format, _patch_tsmc_deck,
-                                    _resolve_output, _stage_rules)
+from pex88.backends.calibre import (_apply_filters, _extraction_mode, _gf22_deck,
+                                    _link_or_copy, _merge_into, _netlist_format,
+                                    _patch_tsmc_deck, _resolve_output, _run_tsmc,
+                                    _stage_rules, _xcell_hits, xcell_hits_for)
 from pex88.config import DEFAULTS
 from pex88.technologies import DEFAULT_TECHNOLOGY, public_technologies, technology
 from pex88.util import ToolError
@@ -47,12 +48,15 @@ class DeckPatch(unittest.TestCase):
                 self.assertIn('LVS REPORT "lvs/lvs.report"', text)
                 self.assertIn("//PEX NETLIST SIMPLE", text)
 
-    def test_gate_level_switch(self):
-        text = _patch_tsmc_deck(DECK, "Top", "dspf", "gate")
-        self.assertIn("LVS RECOGNIZE GATES              ALL", text)
-        with self.assertRaisesRegex(ToolError, "no 'LVS RECOGNIZE GATES"):
-            _patch_tsmc_deck(DECK.replace("LVS RECOGNIZE GATES              NONE", ""),
-                             "Top", "dspf", "gate")
+    def test_gate_level_never_touches_lvs_gate_recognition(self):
+        # issue #1: gate/transistor level is an extraction setting; the LVS
+        # RECOGNIZE GATES line belongs to LVS and must stay as the deck has it.
+        for level in ("transistor", "gate"):
+            text = _patch_tsmc_deck(DECK, "Top", "dspf", level)
+            self.assertIn("LVS RECOGNIZE GATES              NONE", text)
+        text = _patch_tsmc_deck(DECK.replace("LVS RECOGNIZE GATES              NONE", ""),
+                                "Top", "dspf", "gate")
+        self.assertNotIn("RECOGNIZE GATES", text)
 
     def test_missing_output_line_fails_loudly(self):
         with self.assertRaisesRegex(ToolError, "PEX NETLIST"):
@@ -311,3 +315,134 @@ class Dispatch(unittest.TestCase):
             self.assertEqual(core.run_job(job, cfg, lambda **kw: None), "calibre")
         self.assertFalse(gf45.called)
         self.assertTrue(cal.called)
+
+
+class XcellMerge(unittest.TestCase):
+    def test_extra_entries_go_first_and_duplicates_drop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "xcell"
+            dst.write_text("pdk_dev\n", encoding="utf-8")
+            extra = Path(tmp) / "extra.xcell"
+            extra.write_text("# user list\npdk_dev\nstd_inv\nstd_nand # comment\n", encoding="utf-8")
+            _merge_into(dst, [extra])
+            self.assertEqual(dst.read_text(encoding="utf-8").splitlines(),
+                             ["pdk_dev", "std_inv", "std_nand"])
+
+    def test_missing_extra_list_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "xcell"
+            dst.write_text("pdk_dev\n", encoding="utf-8")
+            with self.assertRaises(ToolError):
+                _merge_into(dst, [Path(tmp) / "nope.xcell"])
+
+
+class XcellHits(unittest.TestCase):
+    CDL = """* comment
+.SUBCKT top a b
+X1 a b cfmom_2t w=50n
+X2 b a std_inv
+X3 a b CFMOM_2T w=50n
+.ENDS
+"""
+
+    def test_counts_instances_case_insensitively(self):
+        hits = _xcell_hits(self.CDL, "cfmom_2t\n")
+        self.assertEqual(hits, {"cfmom_2t": 1, "CFMOM_2T": 1})
+
+    def test_glob_patterns_match(self):
+        hits = _xcell_hits(self.CDL, "cfmom*\n")
+        self.assertEqual(sum(hits.values()), 2)
+
+    def test_no_patterns_no_hits(self):
+        self.assertEqual(_xcell_hits(self.CDL, "# empty\n"), {})
+
+
+class RunTsmcLists(unittest.TestCase):
+    def _run(self, level, hcell=True):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp)
+            (task / "decks").mkdir()
+            (task / "pdk").mkdir()
+            (task / "pdk" / "xcell").write_text("pdk_dev\n", encoding="utf-8")
+            if hcell:
+                (task / "pdk" / "hcell").write_text("std_inv*\n", encoding="utf-8")
+            (task / "decks" / "lvs.deck").write_text("", encoding="utf-8")
+            (task / "decks" / "pex.deck").write_text("", encoding="utf-8")
+            (task / "logs").mkdir()
+            (task / "logs" / "run.log").write_text("LVS completed. CORRECT\n", encoding="utf-8")
+            (task / "svdb").mkdir()
+
+            calls = []
+
+            def fake_run(cmd, task_dir, cfg, update, env=None, stdin_path=None):
+                calls.append(list(cmd))
+                return ""
+
+            extra = {"hcell": str(task / "pdk" / "hcell")} if hcell else {}
+            with mock.patch("pex88.backends.calibre._run", side_effect=fake_run), \
+                    mock.patch("pex88.backends.calibre.profile.tool_command", return_value="calibre"):
+                _run_tsmc(task, cfg(), lambda **kw: None, "t28", 4, "dspf", level, **extra)
+            return calls
+
+    def test_transistor_keeps_the_old_command_line(self):
+        calls = self._run("transistor")
+        lvs, phdb, pdb, fmt = calls
+        # v0.8.8 always passed -xcell to LVS; that must not regress.
+        self.assertIn("-xcell", lvs)
+        for argv in calls:
+            self.assertNotIn("-hcell", argv)
+            self.assertNotIn("-g", argv)
+        for argv in (phdb, pdb, fmt):
+            self.assertNotIn("-xcell", argv)
+
+    def test_gate_black_boxes_devices(self):
+        calls = self._run("gate")
+        lvs, phdb, pdb, fmt = calls
+        for argv in (lvs, phdb, fmt):
+            self.assertIn("-xcell", argv)
+        self.assertIn("-hcell", lvs)
+        self.assertIn("-hcell", phdb)
+        # Calibre rejects -hcell together with -fmt
+        self.assertNotIn("-hcell", fmt)
+        self.assertIn("-xcell", pdb)
+        self.assertIn("-g", fmt)
+
+    def test_gate_without_hcell_list_is_allowed(self):
+        calls = self._run("gate", hcell=False)
+        for argv in calls:
+            self.assertNotIn("-hcell", argv)
+
+
+class ExtractionModeTests(unittest.TestCase):
+    def test_parses_both_modes(self):
+        self.assertEqual(_extraction_mode("//  PEX EXTRACTION MODE: GATE-LEVEL\n"), "GATE-LEVEL")
+        self.assertEqual(
+            _extraction_mode("noise\n//  PEX EXTRACTION MODE: FLAT-(TRANSISTOR LEVEL)\n"),
+            "FLAT-(TRANSISTOR LEVEL)")
+        self.assertEqual(_extraction_mode(""), "")
+
+
+class XcellPreflightTests(unittest.TestCase):
+    def test_matches_pdk_list_for_both_families(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            deckdir = root / "lvs"
+            deckdir.mkdir()
+            (deckdir / "xcell").write_text(
+                "# comment\ncfmom_2t_p80\n"
+                "mimcap_sin_*\tmimcap_sin\t-PCDEF -I\n", encoding="utf-8")
+            cdl = root / "top.cdl"
+            cdl.write_text(
+                ".SUBCKT top PLUS MINUS\n"
+                "X0 PLUS MINUS cfmom_2t_p80 nr=24 lr=1u\n"
+                "X1 PLUS MINUS mimcap_sin_10m_u w=1u l=1u\n"
+                ".ENDS\n"
+                ".SUBCKT helper PLUS MINUS\n"
+                "X0 PLUS MINUS cfmom_2t_p80\n"
+                ".ENDS\n", encoding="utf-8")
+            tech = {"settings": {"deck": str(deckdir / "calibre.lvs")}}
+            self.assertEqual(xcell_hits_for(tech, cdl),
+                             {"cfmom_2t_p80": 1, "mimcap_sin_10m_u": 1})
+            self.assertEqual(xcell_hits_for({"settings": {}}, cdl), {})

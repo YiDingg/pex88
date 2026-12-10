@@ -67,7 +67,20 @@ pex88 run --technology t28 --cell INV_X2 \
 | `--threads` | Calibre/StarRC parallelism |
 | `--lvs-virtual-connect` | `off`, `power_ground` (default), `all_nets` |
 | `--lvs-filter` | Opt-in LVS FILTER line, for example `egncap OPEN` |
+| `--xcell` / `--hcell` | Extra black-box lists, merged with the PDK list (gate level) |
+| `--force` | Continue a T28/T12 transistor job despite xcell-listed devices |
 | `--auto-schrc-plan` | Build the default RC plan after a DSPF job |
+
+### Extraction level
+
+`--level gate` is an extraction setting: xcell-listed devices stay black boxes
+and `-g` is passed to the format step. It does not edit `LVS RECOGNIZE GATES`,
+which belongs to LVS.
+
+A T28/T12 transistor-level job that contains xcell-listed devices keeps the
+compact model and extracts the same metal again, so capacitance is roughly
+doubled. The Web UI asks before such a job starts; scripts can pass `--force`,
+and the choice is recorded in `outputs.xcell_ack`.
 | `--wait` / `--timeout` | Run extraction locally. At the timeout, request cancellation and wait for cleanup. The timeout applies to extraction only. |
 
 ## 4. `batch`

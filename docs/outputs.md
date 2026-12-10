@@ -80,3 +80,19 @@ A failed job keeps svdb and the plain log for diagnosis. View details shows
   concurrent runs corrupt it.
 - To inspect a job from another account, read its `job.json` and task
   directory; write actions need permission on that directory.
+
+## 7. Job record fields
+
+`job.json` under `<out_root>/.pex88/jobs/<job_id>/` keeps the parsed result in
+`outputs`:
+
+| Field | Meaning |
+|---|---|
+| `netlist` / `format` / `level` | Product path and the requested settings |
+| `report` | LVS report path when one was produced |
+| `extraction_mode` | Calibre's `PEX EXTRACTION MODE` line, for example `GATE-LEVEL` or `FLAT-(TRANSISTOR LEVEL)` |
+| `warnings` | Human-readable warnings, including the xcell double-count notice |
+| `xcell_hits` / `xcell_ack` | T28/T12 transistor jobs: matched devices and whether the user continued anyway |
+
+View details shows the extraction mode and any matched xcell devices, so a later
+reviewer can tell whether a netlist carries the double-count bias.

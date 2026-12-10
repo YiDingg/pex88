@@ -842,6 +842,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/extract": "_post_extract",
         "/api/export-cdl": "_post_export_cdl",
         "/api/run": "_post_run",
+        "/api/xcell-check": "_post_xcell_check",
         "/api/reduction/batch/generate": "_post_reduction_batch",
     }
 
@@ -1110,6 +1111,22 @@ class Handler(BaseHTTPRequestHandler):
             "power_suspects": [c for c in info["candidates"] if c["suspect"]],
         })
 
+    def _post_xcell_check(self, body):
+        """Preflight: report xcell-listed devices before a transistor job starts."""
+        tech_id = (body.get("technology") or DEFAULT_TECHNOLOGY).strip()
+        tech = technology(self.cfg, tech_id)
+        if tech and not profile.is_allowed(self.cfg, tech_id):
+            return self._send(403, {"error": "technology %r is not enabled for this account" % tech_id})
+        if not tech or not tech.get("enabled"):
+            return self._send(400, {"error": "Unknown or disabled technology: %s" % tech_id})
+        level = (body.get("level") or tech["default_level"]).strip().lower()
+        hits = {}
+        cdl = (body.get("cdl") or "").strip()
+        if level != "gate" and tech_id in ("t28", "t12") and cdl:
+            from .backends.calibre import xcell_hits_for
+            hits = xcell_hits_for(tech, cdl)
+        return self._send(200, {"hits": hits, "level": level})
+
     def _post_run(self, body):
         tech_id = (body.get("technology") or DEFAULT_TECHNOLOGY).strip()
         tech = technology(self.cfg, tech_id)
@@ -1142,6 +1159,9 @@ class Handler(BaseHTTPRequestHandler):
             "task_dir": (body.get("task_dir") or "").strip(),
             "power_nets": (body.get("power_nets") or "").strip(),
             "lvs_filter": body.get("lvs_filter") or [],
+            "xcell": (body.get("xcell") or "").strip(),
+            "hcell": (body.get("hcell") or "").strip(),
+            "xcell_ack": (body.get("xcell_ack") or "").strip(),
             "corner": body.get("corner"),
             "temp": body.get("temp"),
             "threads": body.get("threads"),

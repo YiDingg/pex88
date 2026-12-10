@@ -62,7 +62,18 @@ pex88 run --technology t28 --cell INV_X2 \
 | `--threads` | Calibre/StarRC 并行度 |
 | `--lvs-virtual-connect` | `off`、`power_ground` (默认)、`all_nets` |
 | `--lvs-filter` | 追加 LVS FILTER，例如 `egncap OPEN` |
+| `--xcell` / `--hcell` | 额外的黑盒清单，与 PDK 清单合并（gate 级） |
+| `--force` | T28/T12 晶体管级遇到 xcell 器件时继续，不弹窗 |
 | `--auto-schrc-plan` | DSPF 任务完成后自动生成默认 RC plan |
+
+### 提取级别
+
+`--level gate` 是提取设置：xcell 清单里的器件保持黑盒，格式步加 `-g`；
+它不再改 `LVS RECOGNIZE GATES`，那条属于 LVS。
+
+T28/T12 晶体管级任务若含 xcell 器件，紧凑模型与同一块金属会被各抽一次，
+电容约翻倍。Web 提交前会弹窗询问；脚本可用 `--force` 跳过，选择记入
+`outputs.xcell_ack`。
 | `--wait` / `--timeout` | 在当前进程运行提参。到达超时后请求取消并等待回收。超时仅约束提参阶段。 |
 
 ## 4. `batch`

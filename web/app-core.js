@@ -511,6 +511,31 @@ function buildSpec() {
   };
 }
 
+function xcellModal(hits) {
+  return new Promise((resolve) => {
+    const list = Object.keys(hits).sort()
+      .map((name) => name + " x" + hits[name]).join(", ");
+    $("xcell-text").textContent =
+      "This transistor-level run contains xcell-listed devices: " + list +
+      ". Their layout metal is extracted in addition to the compact model, so the " +
+      "capacitance is roughly doubled. Switch to gate level, or continue only if " +
+      "this bias is acceptable for the intended check.";
+    $("xcell-modal").hidden = false;
+    state.xcellResolve = resolve;
+    $("xcell-gate").focus();
+  });
+}
+
+function closeXcellModal(choice) {
+  const modal = $("xcell-modal");
+  if (modal) modal.hidden = true;
+  if (state.xcellResolve) {
+    const fn = state.xcellResolve;
+    state.xcellResolve = null;
+    fn(choice);
+  }
+}
+
 async function submitForm(ev) {
   ev.preventDefault();
   if (state.busy) return;
@@ -539,6 +564,28 @@ async function submitForm(ev) {
       if (nets === null || !nets) { $("power_nets").focus(); return; }
       $("power_nets").value = nets;
       spec.power_nets = nets;
+    }
+  }
+  if (spec.level === "transistor" && spec.mode === "file" && spec.cdl &&
+      (tech.id === "t28" || tech.id === "t12")) {
+    try {
+      const check = await api("/api/xcell-check", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ technology: tech.id, level: spec.level, cdl: spec.cdl }),
+      });
+      if (check.hits && Object.keys(check.hits).length) {
+        const choice = await xcellModal(check.hits);
+        if (choice === "gate") {
+          $("level").value = "gate";
+          spec.level = "gate";
+        } else if (choice === "continue") {
+          spec.xcell_ack = "continue";
+        } else {
+          return;
+        }
+      }
+    } catch (e) {
+      // The preflight is advisory; a failed check must not block the job.
     }
   }
   state.busy = true;
