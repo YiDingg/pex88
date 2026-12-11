@@ -117,9 +117,19 @@ chmod 755 "/work/$ACC"
 echo "== 5. start and verify =="
 su - "$ACC" -c "$UHOME/.local/bin/pex88 restart"
 PORT=$(python3 -c "import json;print(json.load(open('$UHOME/.pex88/config.json'))['web_port'])")
-TOKEN=$(cat "$UHOME/.pex88/token")
+# Query-string tokens are refused since v0.9.1; pass the token in a header kept
+# in a 0600 curl config file so it never shows up in `ps` or the URL.
+AUTH=$(mktemp "${TMPDIR:-/tmp}/pex88-auth.XXXXXX")
+chmod 600 "$AUTH"
+trap 'rm -f "$AUTH"' EXIT
+printf 'header = "X-PEX88-Token: %s"\n' "$(cat "$UHOME/.pex88/token")" > "$AUTH"
 curl -sI --max-time 5 "http://127.0.0.1:$PORT/" | grep -i "^server" || true
-curl -s --max-time 5 "http://127.0.0.1:$PORT/api/config?token=$TOKEN" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("techs:",[t["id"] for t in d["technologies"]]);print("out_root:",d["out_root"])'
+curl -s --max-time 5 -K "$AUTH" "http://127.0.0.1:$PORT/api/config" |
+    python3 -c 'import json,sys;d=json.load(sys.stdin);t=[x["id"] for x in d.get("technologies") or []];print("techs:",t);print("out_root:",d.get("out_root"));sys.exit(0 if t else 1)'
+curl -s --max-time 5 -o /dev/null -w "bootstrap auth: HTTP %{http_code}\n" -X POST -K "$AUTH" "http://127.0.0.1:$PORT/api/auth"
+rm -f "$AUTH"; trap - EXIT
+echo "  login: http://127.0.0.1:$PORT/  (the $ACC desktop browser signs in by uid, no token)"
+echo "  token file: $UHOME/.pex88/token (0600) for CLI/API from other hosts"
 echo "== backup baseline for $ACC =="
 PEX88_DEST="$DEST" bash "$RELEASE/tools/install_backup_cron.sh"
 runuser -l "$ACC" -c "'$RELEASE/bin/pex88' backup snapshot --all --reason account-setup"

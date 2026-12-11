@@ -851,8 +851,12 @@ def cmd_url(args, cfg):
     if host in ("0.0.0.0", "::"):
         host = "127.0.0.1"
     print("http://%s:%s/" % (host, int(cfg.get("web_port") or 8765)))
-    print("Authentication: open the URL, then paste the one-time token from %s "
-          "into the browser prompt." % token_path(cfg))
+    if cfg.get("peer_auth") is False:
+        print("Authentication: open the URL, then paste the token from %s "
+              "into the browser prompt." % token_path(cfg))
+    else:
+        print("Authentication: a browser running as this account signs in by "
+              "uid; other accounts need the token in %s." % token_path(cfg))
     return 0
 
 

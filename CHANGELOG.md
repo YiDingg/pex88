@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.9.2 (2026-12-12)
+
+The Web UI lets the account's own browser in without a token:
+
+- Loopback peer-uid auth: the server reads the client socket's uid from
+  /proc/net/tcp{,6} and admits callers whose uid equals its own. A browser on
+  the account's desktop, or a connection through that account's SSH tunnel,
+  lands straight in the UI; another account opening the same port gets 401.
+  Cross-site `Origin` is rejected, and `peer_auth: false` in config.json
+  restores token-only login.
+- `pex88 url` reports the sign-in mode. The browser prompt stays as a
+  fallback for local proxies and containers that cannot present the socket.
+- `tools/open-account.sh` verifies the new account with an `X-PEX88-Token`
+  header from a 0600 curl config file instead of `?token=` (refused since
+  v0.9.1), so the backup cron and the first snapshot are no longer skipped.
+
 ## v0.9.1 (2026-12-11)
 
 Precision presets for the reduced RC netlist, and AC-safe defaults:

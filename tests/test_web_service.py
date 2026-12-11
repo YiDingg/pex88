@@ -72,6 +72,7 @@ class Api(unittest.TestCase):
 
     def test_cookie_parser_does_not_split_credential_value(self):
         self.server.token = "abc==;not-a-cookie"
+        self.server.cfg = dict(DEFAULTS, peer_auth=False)
         cookie = urllib.request.Request(
             self.base + "/api/memory",
             headers={"Cookie": "pex88_token=abc==;not-a-cookie"})
@@ -90,7 +91,34 @@ class Api(unittest.TestCase):
             self.assertIn("SameSite=Strict", cookie)
 
     def test_wrong_header_is_unauthorized(self):
+        self.server.cfg = dict(DEFAULTS, peer_auth=False)
         req = urllib.request.Request(self.base + "/api/memory")
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+
+    @unittest.skipUnless(hasattr(__import__("os"), "geteuid") and Path("/proc/net/tcp").exists(),
+                         "peer-uid auth needs Linux /proc")
+    def test_loopback_owner_is_admitted_without_token(self):
+        with urllib.request.urlopen(self.base + "/api/memory", timeout=5) as res:
+            self.assertEqual(res.status, 200)
+            self.assertIn("pex88_token=test-secret-token", res.headers.get("Set-Cookie"))
+
+    def test_peer_auth_disabled_requires_token(self):
+        self.server.cfg = dict(DEFAULTS, peer_auth=False)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(self.base + "/api/memory", timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_other_account_is_not_admitted(self):
+        with mock.patch("pex88.peerauth.same_user", return_value=False):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(self.base + "/api/memory", timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_cross_site_origin_is_not_admitted(self):
+        req = urllib.request.Request(
+            self.base + "/api/memory", headers={"Origin": "http://evil.example"})
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(ctx.exception.code, 401)

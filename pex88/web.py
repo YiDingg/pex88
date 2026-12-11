@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import auto_plan
-from . import __version__, docs as docs_data, kb, preflight, profile, temperature, views
+from . import __version__, docs as docs_data, kb, peerauth, preflight, profile, temperature, views
 from .parasitics import layout as parasitics_layout
 from .parasitics import service as parasitics
 from .reduction import core as reduction_core
@@ -129,7 +129,32 @@ class Handler(BaseHTTPRequestHandler):
             name, sep, value = part.strip().partition("=")
             if name == "pex88_token" and sep and hmac.compare_digest(value, token):
                 return True
+        if self._peer_authorized():
+            self._grant_cookie = True
+            return True
         return False
+
+    def _peer_authorized(self):
+        """Admit callers whose socket belongs to this account.
+
+        The server listens on 127.0.0.1 and runs as the account it serves, so
+        a browser opened by that account connects from a socket with the same
+        uid.  Another account's socket carries a different uid and is
+        rejected.  ``peer_auth: false`` in config.json disables the path.
+        """
+        if self.cfg.get("peer_auth") is False:
+            return False
+        origin = self.headers.get("Origin")
+        if origin:
+            # Cross-site requests must not ride on the socket's uid.
+            if urlparse(origin).netloc != (self.headers.get("Host") or ""):
+                return False
+        try:
+            client_port = int(self.client_address[1])
+            server_port = int(self.server.server_address[1])
+        except (IndexError, TypeError, ValueError):
+            return False
+        return peerauth.same_user(client_port, server_port)
 
     @property
     def mgr(self):

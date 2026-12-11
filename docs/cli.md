@@ -37,7 +37,7 @@ finishes.
 | `detect` | Detect pins and power nets from a CDL |
 | `setup` | Create/repair the per-user config, token and port |
 | `restart` | Restart this user's Web service |
-| `url` | Print the local Web address and token file path; enter the token at the browser prompt |
+| `url` | Print the local Web address, the sign-in mode and the token file path |
 | `show` | Print one config value |
 | `backup` | Snapshot, list, restore or prune the small state files |
 | `compare` | Decide whether two DSPF/SPF netlists are the same circuit |

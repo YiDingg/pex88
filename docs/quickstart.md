@@ -22,9 +22,11 @@ pex88 restart
 pex88 url
 ```
 
-`pex88 url` prints the local Web address without a credential. Paste the token
-from the displayed token-file path into the browser prompt; the service
-exchanges it for an HttpOnly cookie and removes it from the address bar.
+`pex88 url` prints the local Web address without a credential. A browser
+running as your own account is admitted by the socket's uid and needs no
+token; another account opening the same port gets `401`. Browsers that
+cannot present your socket (a local proxy, a container) fall back to the
+token prompt, and that token is exchanged for an HttpOnly cookie.
 
 ## 3. Load the Virtuoso menu (optional)
 
