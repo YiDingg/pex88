@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## v0.9.1 (2026-12-11)
+
+Precision presets for the reduced RC netlist, and AC-safe defaults:
+
+- RC reduction gains a `precision` preset. `conservative` (5 % star/tree
+  gate, most accurate), `moderate` (default, 25 %) and `liberal` (50 %,
+  negative resistors dropped, TICER degree-6 pruning). Set it in the RC
+  dialog, `--precision` on the CLI or the job API; an explicit
+  `--max-r-error` still overrides the gate.
+- Negative-resistance nets are kept and skipped by default, and TICER no
+  longer prunes edges, so reduced netlists stay AC-safe. GF22 bgr.dspf:
+  3.18 MB / 5.4 % AC error at the two accurate presets versus 0.74 MB /
+  16.4 % before.
+- Multi-process plans forward the preset switches to the worker child;
+  without this every plan with more than one worker ignored the negative-R
+  and TICER options, so `liberal` matched `moderate`.
+- View names label the extraction level for every technology; the GF45
+  example uses the actual `pex88_dspf_tran_nominal_p27C` view.
+- T28 gate-level extraction uses the extractor's own gate handling and an
+  xcell-device warning covers T12; transistor-level T12 jobs are blocked.
+- Carries the v0.9.0 lifecycle, temperature, capacitance-guard and
+  automatic-plan locking fixes.
+
 ## v0.8.9 (2026-12-10)
 
 修复新账号开通脚本的版本目录解析:
