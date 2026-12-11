@@ -51,6 +51,60 @@ def stage_inputs_file(task_dir, cell, gds, cdl, layout="v2"):
     return task, gds_dst, cdl_dst
 
 
+def _absolute_cdslib_target(value, base):
+    import os
+    text = os.path.expandvars(os.path.expanduser(str(value)))
+    path = Path(text)
+    if not path.is_absolute():
+        path = Path(base) / path
+    return path.resolve()
+
+
+def _cdslib_lines(path, depth=0):
+    """Yield cds.lib lines with DEFINE/INCLUDE targets made absolute.
+
+    Cadence resolves a relative target against the process working directory,
+    while PEX88 launches strmout/si from a run directory.  Anchoring every
+    target at the file that declared it keeps the meaning after relocation.
+    INCLUDE files are inlined because their own relative targets would still
+    be read against the new cwd.
+    """
+    lines = []
+    for raw in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith(("#", "//")):
+            lines.append(raw)
+            continue
+        parts = stripped.split()
+        head = parts[0].upper()
+        if head == "DEFINE" and len(parts) >= 3:
+            target = _absolute_cdslib_target(parts[2], Path(path).parent)
+            lines.append("%s %s %s" % (parts[0], parts[1], target))
+            continue
+        if head == "INCLUDE" and len(parts) >= 2 and depth < 5:
+            sub = _absolute_cdslib_target(parts[1], Path(path).parent)
+            if sub.is_file():
+                lines.append("// PEX88: inlined %s" % sub)
+                lines.extend(_cdslib_lines(sub, depth + 1))
+                continue
+            lines.append("INCLUDE %s" % sub)
+            continue
+        lines.append(raw)
+    return lines
+
+
+def resolved_cdslib(cdslib, run_dir):
+    """Write a run-local cds.lib whose relative paths survive the cwd change."""
+    source = Path(cdslib).expanduser().resolve()
+    if not source.is_file():
+        raise ToolError("cds.lib not found: %s" % source)
+    run_dir = Path(run_dir).resolve()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    target = run_dir / "cds.lib"
+    target.write_text("\n".join(_cdslib_lines(source)) + "\n", encoding="utf-8")
+    return target
+
+
 def export_gds(cell, lib, view, cdslib, out_gds, log_path, layer_map, run_dir=None):
     strmout = which("strmout")
     cdslib = Path(cdslib).expanduser().resolve()
@@ -59,18 +113,14 @@ def export_gds(cell, lib, view, cdslib, out_gds, log_path, layer_map, run_dir=No
     out_gds = Path(out_gds).resolve()
     out_gds.parent.mkdir(parents=True, exist_ok=True)
     # strmout only reads a file named cds.lib in the current directory and does
-    # not support -cdslib. Create a temporary run directory and symlink it.
+    # not support -cdslib. Write a run-local copy with absolute DEFINE/INCLUDE
+    # targets: a symlink would make Cadence resolve relative paths against the
+    # run directory instead of the directory that holds the original file.
     if run_dir is None:
         run_dir = Path(log_path).resolve().parent / "strmout_run"
     run_dir = Path(run_dir).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
-    link = run_dir / "cds.lib"
-    try:
-        if link.exists() or link.is_symlink():
-            link.unlink()
-        link.symlink_to(cdslib)
-    except OSError:
-        shutil.copy2(cdslib, link)
+    resolved_cdslib(cdslib, run_dir)
     cmd = [
         strmout,
         "-library", lib,
@@ -144,7 +194,8 @@ def export_cdl(cell, lib, view, cdslib, out_cdl, log_path, run_dir):
 
     env_path = run_dir / "si.env"
     env_path.write_text(_si_env(cell, lib, view, out_cdl), encoding="utf-8")
-    cmd = [si, "-batch", "-command", "netlist", "-cdslib", str(cdslib)]
+    cmd = [si, "-batch", "-command", "netlist", "-cdslib",
+           str(resolved_cdslib(cdslib, run_dir))]
     run_cmd(cmd, cwd=str(run_dir), log_path=log_path)
     if not out_cdl.is_file() or out_cdl.stat().st_size == 0:
         raise ToolError("si did not produce CDL: %s" % out_cdl)
