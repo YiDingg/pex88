@@ -1,3 +1,10 @@
+# v0.9.4 — 2026-12-12
+
+- GDS/CDL export now writes a resolved copy of `cds.lib` into the run
+  directory, with every `DEFINE` and `INCLUDE` target anchored at the file
+  that declared it and includes flattened. A relative path in a user's
+  `cds.lib` no longer breaks `strmout`/`si` after relocation.
+
 # CHANGELOG
 
 ## v0.9.2 (2026-12-12)
