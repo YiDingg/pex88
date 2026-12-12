@@ -1202,7 +1202,7 @@ def build_parser():
 
     rd = sub.add_parser("reduce", help="Generate a reduced DSPF from a completed job (no simulation)")
     rd.add_argument("job_id")
-    rd.add_argument("--kcc", type=int, default=3, help="Coupling pairs per victim (default 3)")
+    rd.add_argument("--kcc", type=int, default=20, help="Coupling pairs per victim (default 20)")
     rd.add_argument("--max-nodes", type=int, default=600, help="Exact-reduction node limit (default 600)")
     rd.add_argument("--max-r-error", type=float, default=None, help="Override the preset star R-error gate (default: preset value)")
     rd.add_argument("--processes", type=int, default=0,
@@ -1226,7 +1226,7 @@ def build_parser():
     rv.add_argument("--lib", help="Target library (default job spec)")
     rv.add_argument("--cell", help="Target cell (default job cell)")
     rv.add_argument("--cdslib", help="cds.lib (default job spec)")
-    rv.add_argument("--kcc", type=int, default=3)
+    rv.add_argument("--kcc", type=int, default=20)
     rv.add_argument("--max-nodes", type=int, default=600)
     rv.add_argument("--max-r-error", type=float, default=None)
     rv.add_argument("--processes", type=int, default=0,
@@ -1246,7 +1246,7 @@ def build_parser():
     rb.add_argument("--lib", required=True, help="Target library")
     rb.add_argument("--cell", required=True, help="Target cell")
     rb.add_argument("--cdslib", required=True, help="cds.lib path")
-    rb.add_argument("--kcc", type=int, default=3)
+    rb.add_argument("--kcc", type=int, default=20)
     rb.add_argument("--max-nodes", type=int, default=600)
     rb.add_argument("--max-r-error", type=float, default=None)
     rb.add_argument("--processes", type=int, default=0,
@@ -1265,7 +1265,7 @@ def build_parser():
     sc.add_argument("--lib", help="Target library (default job spec)")
     sc.add_argument("--cell", help="Target cell (default job cell)")
     sc.add_argument("--cdslib", help="cds.lib (default job spec)")
-    sc.add_argument("--kcc", type=int, default=3)
+    sc.add_argument("--kcc", type=int, default=20)
     sc.add_argument("--max-nodes", type=int, default=600)
     sc.add_argument("--max-r-error", type=float, default=None)
     sc.add_argument("--processes", type=int, default=0,
@@ -1283,7 +1283,7 @@ def build_parser():
     sb.add_argument("--lib", required=True, help="Target library")
     sb.add_argument("--cell", required=True, help="Target cell")
     sb.add_argument("--cdslib", required=True, help="cds.lib path")
-    sb.add_argument("--kcc", type=int, default=3)
+    sb.add_argument("--kcc", type=int, default=20)
     sb.add_argument("--max-nodes", type=int, default=600)
     sb.add_argument("--max-r-error", type=float, default=None)
     sb.add_argument("--processes", type=int, default=0,

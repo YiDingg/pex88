@@ -410,6 +410,7 @@ def _mst_edges(names, resistances):
     return edges
 
 
+
 def _tree_reduction(graph, model):
     """Terminal-to-terminal tree; R count is pins - 1 plus one C tie."""
     reps = model["reps"]
@@ -541,6 +542,13 @@ def reduce_graph(graph, kcc=3, max_nodes=MAX_DENSE_NODES, max_r_error=0.25,
         return _reduce_legacy(graph, kcc=kcc, max_nodes=max_nodes,
                               max_r_error=max_r_error, tick=tick,
                               ticer_degree=ticer_degree)
+    if graph.negative_r and negative_policy == "signed":
+        # Kron elimination with signed conductances: the terminal DC matrix is
+        # preserved for a net Calibre wrote with negative resistors, instead of
+        # keeping the whole net unreduced.
+        from . import ticer
+        return ticer.reduce_ticer(graph, tick=tick, max_degree=ticer_degree,
+                                  signed=True)
     auto = algorithm == "auto"
     if auto:
         algorithm = _auto_algorithm(graph, max_nodes)

@@ -140,8 +140,8 @@ class PlanCacheLock(unittest.TestCase):
         self.assertIs(call_job, job)
         for key, value in service.AUTO_PLAN_OPTIONS.items():
             self.assertEqual(call_options[key], value)
-        self.assertEqual(call_options["negative_policy"], "skip")
-        self.assertEqual(call_options["ticer_degree"], 0)
+        self.assertEqual(call_options["negative_policy"], "signed")
+        self.assertEqual(call_options["ticer_degree"], 6)
         self.assertEqual(load.call_args.kwargs["source_stamp"],
                          ("source", 1, 2, "digest"))
         build.assert_not_called()

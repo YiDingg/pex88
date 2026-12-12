@@ -110,7 +110,7 @@
     const rerr = parseFloat($("red-rerr").value);
     const procs = parseInt($("red-processes").value, 10);
     return {
-      kcc: isFinite(kcc) ? kcc : 3,
+      kcc: isFinite(kcc) ? kcc : 20,
       max_nodes: isFinite(nodes) ? nodes : 600,
       max_r_error: isFinite(rerr) ? Math.max(0, Math.min(100, rerr)) / 100 : 0.25,
       precision: $("red-precision").value || "moderate",
@@ -588,7 +588,7 @@
     $("red-badge").textContent = "";
     $("red-meta").textContent = "Job " + jobId;
     if (!sameJob) {
-      $("red-kcc").value = 3;
+      $("red-kcc").value = 20;
       $("red-nodes").value = 600;
       $("red-rerr").value = 25;
       $("red-precision").value = "moderate";
@@ -738,7 +738,7 @@
     $("red-algorithm").value = o.algorithm || "auto";
     $("red-ground").value = o.ground_mode || "rc";
     $("red-precision").value = o.precision || "moderate";
-    $("red-kcc").value = o.kcc === undefined ? 3 : o.kcc;
+    $("red-kcc").value = o.kcc === undefined ? 20 : o.kcc;
     $("red-nodes").value = o.max_nodes === undefined ? 600 : o.max_nodes;
     $("red-rerr").value = o.max_r_error === undefined
       ? 25 : Math.round(Number(o.max_r_error) * 100);

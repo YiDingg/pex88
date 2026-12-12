@@ -16,11 +16,12 @@ MAX_TICER_OUTPUT = 240
 PRE_SIMPLIFY_NODES = 10000
 
 
-def _build_local(graph):
+def _build_local(graph, signed=False):
     nodes = list(graph.nodes)
     edges = {}
-    for a, b, r in graph.r_edges:
-        if r <= 0:
+    source = graph.signed_r_edges if signed and graph.signed_r_edges else graph.r_edges
+    for a, b, r in source:
+        if r == 0:
             continue
         key = tuple(sorted((nodes[a], nodes[b])))
         edges[key] = edges.get(key, 0.0) + 1.0 / r
@@ -57,7 +58,7 @@ def _sparsify(edges, max_degree):
         adjacency.setdefault(b, []).append((a, value))
     keep = set()
     for node, items in adjacency.items():
-        items.sort(key=lambda item: -item[1])
+        items.sort(key=lambda item: -abs(item[1]))
         for other, _ in items[:max_degree]:
             keep.add(tuple(sorted((node, other))))
     # Sparsification can disconnect a terminal; add a maximum-spanning-tree
@@ -78,7 +79,7 @@ def _sparsify(edges, max_degree):
         parent[ra] = rb
         return True
 
-    for (a, b), _ in sorted(edges.items(), key=lambda item: -item[1]):
+    for (a, b), _ in sorted(edges.items(), key=lambda item: -abs(item[1])):
         if union(a, b):
             keep.add((a, b))
     return {key: edges[key] for key in keep}
@@ -158,10 +159,11 @@ def _path_bound(r_edges, terminals):
 
     adjacency = {}
     for a, b, r in r_edges:
-        if r <= 0:
+        if r == 0:
             continue
-        adjacency.setdefault(a, []).append((b, r))
-        adjacency.setdefault(b, []).append((a, r))
+        weight = abs(r)
+        adjacency.setdefault(a, []).append((b, weight))
+        adjacency.setdefault(b, []).append((a, weight))
     seeds = [t for t in terminals if t in adjacency]
     if not adjacency or not seeds:
         return max((r for _, _, r in r_edges), default=0.0)
@@ -187,7 +189,8 @@ def _path_bound(r_edges, terminals):
                  if second.get(t, float("inf")) < float("inf")]
     return max(reachable) if reachable else 0.0
 
-def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
+def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0,
+                 signed=False):
     """Eliminate internal nodes low-degree first, using a lazy heap.
 
     The old loop rescored every remaining internal node on every step
@@ -197,7 +200,7 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
     """
     import heapq
 
-    nodes, edges, caps = _build_local(graph)
+    nodes, edges, caps = _build_local(graph, signed=signed)
     input_nodes = len(nodes)
     terminals = [n for n in graph.terminals if n in set(nodes)]
     terminal_set = set(terminals)
@@ -221,6 +224,7 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
     initial_nodes = len(nodes)
     alive = len(adjacency)
     removed = 0
+    blocked = 0
     next_tick = 250
 
     # Fill budget.  Exact star-mesh densifies without bound when a net has more
@@ -261,7 +265,16 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
         neigh = list(adjacency[node])
         conductances = {x: edges.get(_edge_key(node, x), 0.0) for x in neigh}
         gsum = sum(conductances.values())
-        if gsum <= 0:
+        if signed:
+            scale = max((abs(g) for g in conductances.values()), default=0.0)
+            if scale <= 0 or abs(gsum) <= 1e-9 * scale:
+                # Signed elimination divides by G; a near-cancelling star
+                # would explode the fill.  Keep this node as a permanent
+                # internal anchor and leave its edges in place.
+                internal.discard(node)
+                blocked += 1
+                continue
+        if gsum <= 0 and not signed:
             # No resistive path: keep its charge on a terminal instead of
             # silently dropping capacitance.
             charge = caps.get(node, 0.0)
@@ -301,8 +314,15 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
 
         # Capacitance follows the conductance split to the neighbours.
         charge = caps.get(node, 0.0)
-        for x in neigh:
-            caps[x] = caps.get(x, 0.0) + charge * conductances[x] / gsum
+        if signed:
+            weights = {x: abs(conductances[x]) for x in neigh}
+            wsum = sum(weights.values())
+            for x in neigh:
+                share = weights[x] / wsum if wsum > 0 else 1.0 / len(neigh)
+                caps[x] = caps.get(x, 0.0) + charge * share
+        else:
+            for x in neigh:
+                caps[x] = caps.get(x, 0.0) + charge * conductances[x] / gsum
 
         for x in neigh:
             adjacency[x].discard(node)
@@ -333,7 +353,8 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
         edges = _sparsify(edges, max_degree)
         sparsified = (before, len(edges))
 
-    r_edges = [(a, b, 1.0 / g) for (a, b), g in sorted(edges.items()) if g > 0]
+    r_edges = [(a, b, 1.0 / g) for (a, b), g in sorted(edges.items())
+               if g > 0 or (signed and g < 0)]
     c_nodes = {n: caps.get(n, 0.0) for n in nodes if caps.get(n, 0.0) > 0}
     if not r_edges and not c_nodes:
         raise TooLarge("%s reduced to nothing" % graph.name)
@@ -349,7 +370,9 @@ def reduce_ticer(graph, max_nodes=MAX_TICER_OUTPUT, tick=None, max_degree=0):
         external_caps=list(graph.external_caps), pins=list(graph.pins),
         warnings=list(graph.warnings) + [
             "TICER fallback: %d nodes, %d R edges" % (len(nodes), len(r_edges))
-        ] + (["TICER stopped at the fill budget: %d R edges" % len(r_edges)]
+        ] + (["signed TICER: %d negative R edges kept, %d node(s) left as anchors" % (
+            sum(1 for _, _, r in r_edges if r < 0), blocked)] if signed else []
+        ) + (["TICER stopped at the fill budget: %d R edges" % len(r_edges)]
              if filled_out else []) + (["series pre-merge: %d nodes folded" % series_merged]
              if series_merged else []) + (["TICER sparsified: %d -> %d edges" % sparsified]
              if sparsified else []),

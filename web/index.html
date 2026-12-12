@@ -354,7 +354,7 @@
             <input id="red-view" placeholder="pex88_schrc_a_rc_k3_dspf_tran_nominal_p27C">
           </label>
           <label>Top K CC
-            <input id="red-kcc" type="number" min="0" max="64" step="1" value="3">
+            <input id="red-kcc" type="number" min="0" max="64" step="1" value="20">
           </label>
           <label>Max nodes
             <input id="red-nodes" type="number" min="32" max="50000" step="1" value="600">
@@ -362,8 +362,8 @@
           <label>Precision
             <select id="red-precision" title="Error/size preset; conservative is the most accurate">
               <option value="conservative">Conservative (most accurate)</option>
-              <option value="moderate" selected>Moderate</option>
-              <option value="liberal">Liberal (smallest)</option>
+              <option value="moderate" selected>Moderate (signed TICER)</option>
+              <option value="liberal">Liberal (warn on negative R)</option>
             </select>
           </label>
           <label>Max R error (%)

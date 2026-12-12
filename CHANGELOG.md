@@ -1,43 +1,62 @@
-# CHANGELOG
+# v0.9.2 — 2026-12-12
 
-## v0.9.2 (2026-12-12)
+- The Web UI admits the account's own browser without a token: the server
+  reads the client socket's uid from /proc/net/tcp{,6} and accepts callers
+  whose uid matches its own. A browser on the account's desktop, or a
+  connection through that account's SSH tunnel, lands straight in the UI;
+  another account opening the same port gets 401. Cross-site `Origin` is
+  rejected, and `peer_auth: false` in config.json restores token-only login.
+- `pex88 url` reports the sign-in mode; the token prompt stays as a fallback
+  for local proxies and containers that cannot present the socket.
+- `tools/open-account.sh` verifies a new account with an `X-PEX88-Token`
+  header from a 0600 curl config file instead of `?token=`, which v0.9.1
+  refuses, so the backup cron and the first snapshot are no longer skipped.
 
-The Web UI lets the account's own browser in without a token:
+# v0.9.1 — 2026-12-11
 
-- Loopback peer-uid auth: the server reads the client socket's uid from
-  /proc/net/tcp{,6} and admits callers whose uid equals its own. A browser on
-  the account's desktop, or a connection through that account's SSH tunnel,
-  lands straight in the UI; another account opening the same port gets 401.
-  Cross-site `Origin` is rejected, and `peer_auth: false` in config.json
-  restores token-only login.
-- `pex88 url` reports the sign-in mode. The browser prompt stays as a
-  fallback for local proxies and containers that cannot present the socket.
-- `tools/open-account.sh` verifies the new account with an `X-PEX88-Token`
-  header from a 0600 curl config file instead of `?token=` (refused since
-  v0.9.1), so the backup cron and the first snapshot are no longer skipped.
-
-## v0.9.1 (2026-12-11)
-
-Precision presets for the reduced RC netlist, and AC-safe defaults:
-
-- RC reduction gains a `precision` preset. `conservative` (5 % star/tree
-  gate, most accurate), `moderate` (default, 25 %) and `liberal` (50 %,
-  negative resistors dropped, TICER degree-6 pruning). Set it in the RC
-  dialog, `--precision` on the CLI or the job API; an explicit
-  `--max-r-error` still overrides the gate.
+- RC reduction gains a precision preset: `conservative` (5 % gate, most
+  accurate), `moderate` (default, 25 %) and `liberal` (50 %, negative
+  resistors dropped, TICER degree-6 pruning). Pick it in the RC dialog, the
+  CLI (`--precision`) or the job API; an explicit `--max-r-error` still wins.
+- Multi-process plans forward the preset to the worker child; before this
+  every plan with more than one worker ignored the negative-R and TICER
+  switches, so `liberal` matched `moderate` on GF22.
 - Negative-resistance nets are kept and skipped by default, and TICER no
   longer prunes edges, so reduced netlists stay AC-safe. GF22 bgr.dspf:
   3.18 MB / 5.4 % AC error at the two accurate presets versus 0.74 MB /
   16.4 % before.
-- Multi-process plans forward the preset switches to the worker child;
-  without this every plan with more than one worker ignored the negative-R
-  and TICER options, so `liberal` matched `moderate`.
 - View names label the extraction level for every technology; the GF45
-  example uses the actual `pex88_dspf_tran_nominal_p27C` view.
-- T28 gate-level extraction uses the extractor's own gate handling and an
-  xcell-device warning covers T12; transistor-level T12 jobs are blocked.
+  README example uses the actual `pex88_dspf_tran_nominal_p27C` view.
+- T28 gate-level extraction is corrected and an xcell-device warning covers
+  T12 and blocks transistor-level jobs; the extraction mode is recorded.
 - Carries the v0.9.0 lifecycle, temperature, capacitance-guard and
   automatic-plan locking fixes.
+
+# v0.9.0 — 2026-12-11
+
+- Harden restart, cancellation, view replacement and automatic plan locking.
+- Honor explicit zero temperature and the observed T12 cworst DSPF suffix.
+- Validate per-net capacitance and preserve partial-plan boundary coupling.
+- Internal canary only: RC reduction has unresolved electrical equivalence findings.
+
+# CHANGELOG
+
+## v0.9.3 (2026-12-12)
+
+Signed TICER and coupling accounting for the reduced RC netlist:
+
+- Nets that Calibre extracted with negative resistors are reduced by Kron
+  elimination with signed conductances instead of being kept whole.  The
+  terminal DC matrix is preserved, near-cancelling stars are left as anchors,
+  and negative elements that survive elimination stay in the DSPF.
+- The default coupling partners per victim rises from 3 to 20.  Dropping to
+  three weak partners is what dominated the AC error: GF22 bgr.dspf goes from
+  16.4 % (3 partners) to 4.7 % (20 partners) for about 60 kB.
+- `moderate` now uses signed TICER with degree-6 pruning.  GF22 bgr.dspf:
+  3.18 MB / 5.4 % before, 0.80 MB / 4.7 % after (75 % smaller).  T28, T12 and
+  GF45 stay below 0.4 % AC error on their reference netlists.
+- `conservative` keeps negative-R nets unreduced; `liberal` keeps the
+  drop-and-warn behaviour and lands on nearly the same netlist as `moderate`.
 
 ## v0.8.9 (2026-12-10)
 

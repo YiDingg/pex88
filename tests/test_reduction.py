@@ -506,7 +506,7 @@ R1 Y M0:d 10
             self.assertIsNotNone(row["elapsed_sec"])
             self.assertGreater(row["size"], 0)
             self.assertEqual(row["state"], "ready")
-            self.assertEqual(row["options"]["kcc"], 3)
+            self.assertEqual(row["options"]["kcc"], 20)
             self.assertEqual(row["nets_reduced"], 1)
             service.delete_plan_cache(job, row["file"])
             self.assertEqual(service.list_plan_caches(job), [])
@@ -634,7 +634,7 @@ class PrecisionPresets(unittest.TestCase):
         self.assertEqual(service.resolve_precision("conservative"),
                          ("conservative", 0.05, "skip", 0))
         self.assertEqual(service.resolve_precision("moderate"),
-                         ("moderate", 0.25, "skip", 0))
+                         ("moderate", 0.25, "signed", 6))
         self.assertEqual(service.resolve_precision("liberal"),
                          ("liberal", 0.50, "drop", 6))
         # An explicit gate overrides the preset, policy still comes from it.
@@ -649,6 +649,31 @@ class PrecisionPresets(unittest.TestCase):
         with self.assertRaises(core.UnsafeNet):
             core.reduce_graph(graph.build(self.negative_net()), max_r_error=gate,
                               negative_policy=policy, ticer_degree=degree)
+
+    def test_moderate_signed_reduction_preserves_dc(self):
+        import numpy as np
+        from pex88.reduction import service
+        _, gate, policy, degree = service.resolve_precision("moderate")
+        result = core.reduce_graph(graph.build(self.negative_net()),
+                                   max_r_error=gate, negative_policy=policy,
+                                   ticer_degree=degree)
+        self.assertEqual(result.topology, "ticer")
+        names = sorted({n for a, b, _ in result.r_edges for n in (a, b)})
+        idx = {n: i for i, n in enumerate(names)}
+        g = np.zeros((len(names), len(names)))
+        for a, b, r in result.r_edges:
+            value = 1.0 / r
+            g[idx[a], idx[a]] += value
+            g[idx[b], idx[b]] += value
+            g[idx[a], idx[b]] -= value
+            g[idx[b], idx[a]] -= value
+        keep = [i for n, i in idx.items() if n != "b"]
+        rhs = np.zeros(len(names))
+        rhs[idx["a"]] = 1.0
+        v = np.zeros(len(names))
+        v[keep] = np.linalg.solve(g[np.ix_(keep, keep)], rhs[keep])
+        self.assertAlmostEqual(v[idx["a"]] - v[idx["b"]], 1.6666667, places=5)
+        self.assertTrue(any("signed TICER" in w for w in result.warnings))
 
     def test_liberal_reduces_negative_net(self):
         from pex88.reduction import service

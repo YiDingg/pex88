@@ -28,6 +28,11 @@ class RCGraph:
     source_total_c: float
     warnings: List[str] = field(default_factory=list)
     negative_r: int = 0
+    # Resistors with their sign, including r < 0.  ``r_edges`` stays
+    # positive-only for the legacy algorithms; the signed TICER path reads
+    # this list so a net with extractor-artifact negative resistors can be
+    # reduced on the topology Calibre actually wrote.
+    signed_r_edges: List[Tuple[int, int, float]] = field(default_factory=list)
 
     def g_matrix(self):
         n = len(self.nodes)
@@ -187,14 +192,17 @@ def build(net: NetData, ground_net: str = "", node_net=None,
         _add_node(nodes, index, pin.node)
 
     r_edges = []
+    signed_r_edges = []
     negative_r = 0
     for a, b, r in net.resistors:
         if r <= 0:
             if r < 0:
                 negative_r += 1
+                signed_r_edges.append((index[a], index[b], r))
             warnings.append("skipped non-positive resistor %s-%s" % (a, b))
             continue
         r_edges.append((index[a], index[b], r))
+        signed_r_edges.append((index[a], index[b], r))
 
     c_ground = []
     c_couple = []
@@ -269,4 +277,5 @@ def build(net: NetData, ground_net: str = "", node_net=None,
         source_total_c=total,
         warnings=warnings,
         negative_r=negative_r,
+        signed_r_edges=signed_r_edges,
     )
