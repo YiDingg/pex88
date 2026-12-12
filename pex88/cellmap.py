@@ -17,6 +17,12 @@ from .util import ToolError
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$")
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
 
+# Extracted parasitic device names declared by mgc_rve_parasitic_template.
+# fdiBA only recognises their mapping when the header is the three-token
+# ((p <cell> <device>) ...) form; a plain (<device> ...) header is parsed as a
+# PDK device and the parasitics are dropped with FDI3032.
+_PARASITIC = {"c", "r", "l"}
+
 
 def _atom(value):
     """Render one pmExclude value the way Calibre cellmaps spell it."""
@@ -50,9 +56,18 @@ def calibre_cellmap(entries):
             raise ToolError("iCellmap entry %s has no cellview" % model)
         pins = entry.get("pin") or {}
         params = entry.get("pmExclude") or {}
-        lines = ["(%s" % model, "\t(%s %s symbol)" % (lib, cell), "\t("]
+        parasitic = lib == "analogLib" and model in _PARASITIC
+        if parasitic:
+            # ((p cap c) (analogLib cap symbol) ((PLUS) (MINUS)))
+            head, pinm = "((p %s %s)" % (cell, model), "(%s)"
+        else:
+            head, pinm = "(%s" % model, "(%s %s)"
+        lines = [head, "\t(%s %s symbol)" % (lib, cell), "\t("]
         for role, pin in pins.items():
-            lines.append("\t\t(%s %s)" % (str(role).lower(), pin))
+            if parasitic:
+                lines.append("\t\t" + pinm % pin)
+            else:
+                lines.append("\t\t" + pinm % (str(role).lower(), pin))
         lines.append("\t)")
         # Primitive analogLib devices (c/r/l) carry no parameter block in the
         # Calibre cellmap; adding one makes fdiBA report them as unmapped.

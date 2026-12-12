@@ -31,9 +31,11 @@ class Conversion(unittest.TestCase):
         self.assertIn("(nil model nch_svt_mac)", text)
         self.assertIn("(cfmom_2t_p80\n\t(tsmcN12 cfmom_2t_p80 symbol)", text)
         self.assertIn("\t\t(plus PLUS)\n\t\t(minus MINUS)", text)
-        # analogLib primitives must have no parameter block.
-        self.assertIn("(r\n\t(analogLib res symbol)\n\t(\n\t\t(plus PLUS)\n"
-                      "\t\t(minus MINUS)\n\t)\n)", text)
+        # analogLib parasitics must use the ((p <cell> <device>) ...) header,
+        # single-name pins, and no parameter block; a plain (r ...) header is
+        # rejected by fdiBA with FDI3032.
+        self.assertIn("((p res r)\n\t(analogLib res symbol)\n\t(\n\t\t(PLUS)\n"
+                      "\t\t(MINUS)\n\t)\n)", text)
 
     def test_convert_writes_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:

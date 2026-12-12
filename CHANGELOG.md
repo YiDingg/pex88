@@ -1,3 +1,7 @@
+# v0.9.8 — 2026-12-13
+
+- 顶栏 GitHub 图标移到最右侧 (server pill 之后), 作为最靠右的图标。
+
 # v0.9.7 — 2026-12-13
 
 - T12 支持 CALIBREVIEW: 使用 PDK 自带完整 iCellmap
