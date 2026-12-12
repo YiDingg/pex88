@@ -11,7 +11,7 @@ Virtuoso menu.
 |---|---|---|---|
 | GF45 (45spclo) | StarRC | DSPF | transistor |
 | T28 (tsmcN28) | Calibre xRC | DSPF / SPECTRE / CALIBREVIEW | transistor / gate |
-| T12 (tsmcN12) | Calibre xACT | DSPF / SPECTRE | transistor / gate |
+| T12 (tsmcN12) | Calibre xACT | DSPF / SPECTRE / CALIBREVIEW | transistor / gate |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF / SPECTRE / CALIBREVIEW | transistor |
 
 ## Entry points

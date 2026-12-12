@@ -54,6 +54,10 @@ jobs = [
     ("pex88/web.py", r'server_version = "PEX88/[^"]*" % __version__', 'server_version = "PEX88/%s" % __version__'),
     ("skill/pex88_menu.il", r'\(setq pex88Version "[^"]*"\)', '(setq pex88Version "%s")' % ver),
     ("skill/pex88_menu.il", r'\(setq pex88Release "[^"]*"\)', '(setq pex88Release "%s")' % rel),
+    # README.md footer is part of package_manifest.version(), so it must move
+    # with every release; a stale line fails prepackage_check.sh.
+    ("README.md", r'PEX88 v[0-9]+\.[0-9]+\.[0-9]+ [0-9]{4}\.[0-9]{2}\.[0-9]{2}',
+     'PEX88 v%s %s' % (ver, rel)),
 ]
 failed = []
 for rel_path, pattern, repl in jobs:

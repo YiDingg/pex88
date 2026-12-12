@@ -34,9 +34,9 @@ PRECISION_PRESETS = {
     "moderate": {
         "label": "Moderate",
         "max_r_error": 0.25,
-        "negative_policy": "skip",
-        "ticer_degree": 0,
-        "summary": "25% star gate, negative-R nets kept unreduced, no TICER pruning",
+        "negative_policy": "signed",
+        "ticer_degree": 6,
+        "summary": "25% star gate, signed TICER, degree-6 pruning, all coupling partners kept",
     },
     "liberal": {
         "label": "Liberal",
@@ -66,7 +66,7 @@ def resolve_precision(precision, max_r_error=None):
 
 
 AUTO_PLAN_OPTIONS = {
-    "kcc": 3,
+    "kcc": 20,
     "max_nodes": 600,
     "max_r_error": 0.25,
     "algorithm": "auto",
@@ -204,7 +204,7 @@ class ReductionPlan:
             source=data.get("source") or "",
             design=data.get("design") or "",
             ground_net=data.get("ground_net") or "VSS",
-            kcc=int((data.get("options") or {}).get("kcc", 3)),
+            kcc=int((data.get("options") or {}).get("kcc", 20)),
             max_nodes=int((data.get("options") or {}).get("max_nodes", 600)),
             max_r_error=float((data.get("options") or {}).get("max_r_error", 0.25)),
             algorithm=(data.get("options") or {}).get("algorithm") or "auto",
@@ -315,6 +315,7 @@ def save_plan_cache(job, plan, options, *, source_stamp=None):
         "elapsed_sec": plan.elapsed_sec,
         "source": {"path": source, "mtime_ns": mtime, "size": size, "sha256": digest},
         "options": options,
+        "reduced_bytes": reduced_dspf_size(plan),
         "plan": plan.as_dict(),
     }
     tmp = path.with_name(path.name + ".tmp.%d" % os.getpid())
@@ -448,6 +449,7 @@ def list_plan_caches(job):
             "file": path.name,
             "path": str(path),
             "size": stat.st_size,
+            "reduced_bytes": data.get("reduced_bytes"),
             "time": data.get("created") or time.strftime(
                 "%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)),
             "elapsed_sec": data.get("elapsed_sec"),
@@ -673,7 +675,7 @@ def _file_sha256(path, limit=256 * 1024 * 1024):
         return ""
 
 
-def build_plan(job, kcc=3, max_nodes=600, nets=None, max_r_error=None,
+def build_plan(job, kcc=20, max_nodes=600, nets=None, max_r_error=None,
                progress=None, algorithm="auto", ground_mode="rc",
                processes=0, process_cap=None, precision=PRECISION_DEFAULT):
     precision, max_r_error, negative_policy, ticer_degree = resolve_precision(
@@ -835,7 +837,7 @@ _PLAN_CACHE_MAX = 2
 _PLAN_CACHE_LOCK = threading.Lock()
 
 
-def build_plan_cached(job, kcc=3, max_nodes=600, nets=None, max_r_error=None,
+def build_plan_cached(job, kcc=20, max_nodes=600, nets=None, max_r_error=None,
                       progress=None, algorithm="auto", ground_mode="rc",
                       processes=0, process_cap=None, require_persisted=False,
                       precision=PRECISION_DEFAULT):
@@ -910,6 +912,7 @@ def clear_plan_cache():
 
 def write_artifacts(plan, out_dir):
     text = netlist.render_reduced_dspf(plan.source, plan.reductions, plan.ground_net)
+    plan._reduced_bytes = len(text.encode("utf-8"))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "reduction.json").write_text(

@@ -156,7 +156,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual([f["id"] for f in items["t28"]["formats"]],
                          ["dspf", "spectre", "calibreview"])
         self.assertEqual([f["id"] for f in items["t12"]["formats"]],
-                         ["dspf", "spectre"])
+                         ["dspf", "spectre", "calibreview"])
         self.assertEqual([v["id"] for v in items["gf22"]["levels"]], ["transistor"])
         for tech_id, name in (("t28", "tsmcN28.layermap"),
                               ("t12", "tsmcN12.layermap"),

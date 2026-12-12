@@ -8,7 +8,7 @@ PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文�
 |---|---|---|---|---|---|
 | GF45 (45spclo) | StarRC | DSPF | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin、SigCmax、SigCmin | 8 |
 | T28 (tsmcN28) | Calibre xRC | DSPF、SPECTRE、CALIBREVIEW | transistor、gate | nominal | 16 |
-| T12 (tsmcN12) | Calibre xACT | DSPF、SPECTRE | transistor、gate | typical、cbest、cworst、rcbest、rcworst | 16 |
+| T12 (tsmcN12) | Calibre xACT | DSPF、SPECTRE、CALIBREVIEW | transistor、gate | typical、cbest、cworst、rcbest、rcworst | 16 |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF、SPECTRE、CALIBREVIEW | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin | 8 |
 
 四者默认 27 °C，均接受 `--temp`。
@@ -35,7 +35,9 @@ GF45 的 StarRC 输出用 `.spf`；查看器同时接受 DSPF 与 SPF。
 
 ## 4. 限制与差异
 
-- **T12 没有 CALIBREVIEW**: 未提供 Calibre cellmap，UI 与 CLI 都拒绝该格式。
+- **T12 的 CALIBREVIEW** 使用 PDK 自带的完整 iCellmap
+  `PDK/iDeck/RCX/icellmap.yaml` (166 个器件模型)；`iPDK_Patch_.../update_item/icellmap.yaml`
+  是同一份映射的较小子集。
 - **GF22 只支持晶体管级**: deck 没有 gate 识别开关。
 - **GF45 只支持 DSPF**，没有 Calibre LVS/PHDB 阶段，走 StarRC。
 - **T28 只有一个角点** (`nominal`)；T12 非 typical 角点的 tech 文件在 `<corner>/Tech/<corner>/`，Calibre 可能写 `_CCbest` / `_CCworst` 后缀，PEX88 会改名为 `<cell>.<ext>`。

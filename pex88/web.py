@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("precision must be one of %s" %
                              ", ".join(sorted(reduction_service.PRECISION_PRESETS)))
         return {
-            "kcc": as_int("kcc", 3, 0, 64),
+            "kcc": as_int("kcc", 20, 0, 64),
             "max_nodes": as_int("max_nodes", 600, 32, 50000),
             "max_r_error": as_float("max_r_error", 0.25, 0.0, 1.0),
             "algorithm": algorithm,
@@ -382,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
             spec.get("corner"), spec.get("temp", 27),
             algorithm=options.get("algorithm", "auto"),
             ground_mode=options.get("ground_mode", "rc"),
-            kcc=options.get("kcc", 3),
+            kcc=options.get("kcc", 20),
             precision=options.get("precision", "moderate"))
 
     def _reduction_target(self, job):

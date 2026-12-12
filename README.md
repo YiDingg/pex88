@@ -9,7 +9,7 @@ profiles, so adding a process does not touch the code.
 |---|---|---|
 | GF45 (`45spclo`) | StarRC | SPF, post-layout Spectre template |
 | T28 (`tsmcN28`) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW |
-| T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE |
+| T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
 | GF22 (`cmos22fdsoi`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
 
 ## How it works
@@ -217,8 +217,8 @@ the temperature, not a separate field.
 DSPF and SPECTRE are Virtuoso text views: a directory holding the job's netlist
 plus a `master.tag` (`design.dspf` or `netlist`). CALIBREVIEW runs `fdiBA` with
 the PDK cellmap and writes a real OpenAccess schematic view (`sch.oa`), which
-Virtuoso opens as a normal CalibreView; it is offered for T28 and GF22 only
-(T12 ships no cellmap). If the view already holds files, the page shows a
+Virtuoso opens as a normal CalibreView; it is offered for T28, T12 and GF22,
+each using the cellmap shipped with its PDK. If the view already holds files, the page shows a
 warning with its path and timestamp and asks for confirmation before overwriting.
 
 Long paths (GDS, CDL, cds.lib, output root) are shortened in the middle, so both
@@ -246,7 +246,7 @@ pex88 run --cell mycell --lib mylib --view layout \
   --cdl-view schematic --cdslib /work/xxx/cds.lib \
   --out-root /work/<user>/PEX88/GF45 --wait --json
 
-# Calibre PEX: T28 in DSPF, SPECTRE or CALIBREVIEW; T12 in DSPF or SPECTRE
+# Calibre PEX: T28 / T12 / GF22 in DSPF, SPECTRE or CALIBREVIEW
 pex88 run --technology t28 --format calibreview --level gate --cell mycell \
   --gds /work/xxx/mycell.gds --cdl /work/xxx/mycell.cdl \
   --out-root /work/<user>/PEX88/T28 --threads 16 --wait --json
@@ -310,7 +310,7 @@ Loading the menu prints a one-time banner in the CIW:
 
 ```text
 ============================================================
-PEX88 v0.9.0 2026.12.10 | PEX88 multi-process extraction
+PEX88 v0.9.9 2026.12.13 | PEX88 multi-process extraction
 Loaded: Dec  2 03:12:40 2026
 Menu: CIW + layout | CLI: pex88 | Web: per-user port (run: pex88 url)
 Tool root: /opt/pex88/current

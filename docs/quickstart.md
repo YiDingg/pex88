@@ -81,7 +81,7 @@ After a job is done, click **Create post-view**. The view name is
 - DSPF views are OA smart views with a retained `design.dspf`.
 - SPECTRE views include `netlist.oa`, `spectre.scs`, `netlist`, and the
   `.spectre.pex` / `.pxi` companions, so they work in ADE and on the CLI.
-- CALIBREVIEW writes a real CalibreView schematic (T28 / GF22 only).
+- CALIBREVIEW writes a real CalibreView schematic (T28 / T12 / GF22).
 
 Existing views are not overwritten unless you confirm the overwrite prompt.
 

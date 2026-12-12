@@ -160,14 +160,17 @@ class Creation(unittest.TestCase):
         self.assertEqual(old.read_bytes(), b"old-view")
         self.assertFalse(list(self.cell.glob("pex88_calibre.pex88bak.*")))
 
-    def test_t12_has_no_calibreview(self):
+    def test_t12_offers_calibreview_with_pdk_cellmap(self):
         from pex88 import technologies
 
         t12 = technologies.technology(DEFAULTS, "t12")
-        self.assertNotIn("calibreview", [item["id"] for item in t12["formats"]])
+        self.assertIn("calibreview", [item["id"] for item in t12["formats"]])
+        cellmap = (t12.get("settings") or {}).get("calview_icellmap") or ""
+        self.assertTrue(cellmap.replace("\\", "/").endswith("iDeck/RCX/icellmap.yaml"))
         job = self.job("calibreview", tech="t12")
-        with self.assertRaises(ToolError):
-            views.inspect(job, DEFAULTS, {})
+        info = views.inspect(job, DEFAULTS, {})
+        self.assertEqual(info["format"], "calibreview")
+        self.assertFalse(info["exists"])
 
     def test_existing_view_needs_overwrite(self):
         job = self.job("spectre")

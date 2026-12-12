@@ -1,50 +1,105 @@
+# v0.9.9 — 2026-12-13
+
+- T12 CALIBREVIEW 现在包含寄生 R/C: `pex88/cellmap.py` 把 iCellmap 的
+  `c` / `r` / `l` 三项改写成 Calibre 的寄生映射形式
+  `((p cap c) (analogLib cap symbol) ((PLUS) (MINUS)))`; 此前写成
+  `(c (analogLib cap symbol) ((plus PLUS) (minus MINUS)))`, `fdiBA`
+  只当普通器件, 逐条报 FDI3032 并丢弃全部寄生 (T12 视图只剩器件)。
+- 实测 `tutorial_design_inv_small`: FDI3032 从 20 条降为 0, FDI3014 从 7 条
+  降为 0, 0 ERROR; 视图目录 36 KB → 92 KB, 日志出现
+  "Placing parasitic instances"。
+
+# v0.9.8 — 2026-12-13
+
+- 顶栏 GitHub 图标移到最右侧 (server pill 之后), 作为最靠右的图标。
+
+# v0.9.7 — 2026-12-13
+
+- T12 支持 CALIBREVIEW: 使用 PDK 自带完整 iCellmap
+  `09_pdk_fullcustom/N12FFC/PDK/iDeck/RCX/icellmap.yaml` (166 个模型),
+  新增 `pex88/cellmap.py` 在视图生成的暂存目录把它转成 Calibre cellmap
+  格式, 再由 `fdiBA` 写真实 OA 视图; 提取与 Create post-view 均可选 CALIBREVIEW。
+  此前误判 "T12 无 cellmap", 根因是全树查找用了 `find ... | head -10`,
+  前 10 条全是 DeviceArrayAPI 的 cellMapping 示例, 真正的 cellmap 被截断。
+- `fdiBA` 的暂存目录补写一份绝对化的 `cds.lib` 副本, 修复视图生成时报
+  `The library ... can not be found` 的问题。
+- 顶栏新增 GitHub 图标, 点击打开 `https://github.com/YiDingg/pex88`。
+
+# v0.9.6 — 2026-12-12
+
+- View plans 弹窗加宽到 `min(1440px, 96vw)` (原 1080 px), 10 列表格更少折行。
+- 列表表头去掉 "size": `Plan size` → `Plan`, `Netlist size` → `Netlist`; 数值格式不变。
+
+# v0.9.5 — 2026-12-12
+
+- schrc View plans 增加 `Netlist size` 列: 显示该 plan 写出的降阶 DSPF 字节数,
+  与 plan 缓存大小 (`Plan size`) 并列; 计划生成时把大小写入缓存, 旧缓存显示 —。
+
 # v0.9.4 — 2026-12-12
 
-- GDS/CDL export now writes a resolved copy of `cds.lib` into the run
-  directory, with every `DEFINE` and `INCLUDE` target anchored at the file
-  that declared it and includes flattened. A relative path in a user's
-  `cds.lib` no longer breaks `strmout`/`si` after relocation.
+- GDS/CDL 导出改为在运行目录写一份已解析的 `cds.lib` 副本: 所有 `DEFINE` 与
+  `INCLUDE` 目标按其声明文件所在目录绝对化, INCLUDE 递归展开; 用户 cds.lib 里的
+  相对路径在搬迁后不再导致 strmout/si 失败。
 
-# CHANGELOG
+# v0.9.2 — 2026-12-12
 
-## v0.9.2 (2026-12-12)
+- The Web UI admits the account's own browser without a token: the server
+  reads the client socket's uid from /proc/net/tcp{,6} and accepts callers
+  whose uid matches its own. A browser on the account's desktop, or a
+  connection through that account's SSH tunnel, lands straight in the UI;
+  another account opening the same port gets 401. Cross-site `Origin` is
+  rejected, and `peer_auth: false` in config.json restores token-only login.
+- `pex88 url` reports the sign-in mode; the token prompt stays as a fallback
+  for local proxies and containers that cannot present the socket.
+- `tools/open-account.sh` verifies a new account with an `X-PEX88-Token`
+  header from a 0600 curl config file instead of `?token=`, which v0.9.1
+  refuses, so the backup cron and the first snapshot are no longer skipped.
 
-The Web UI lets the account's own browser in without a token:
+# v0.9.1 — 2026-12-11
 
-- Loopback peer-uid auth: the server reads the client socket's uid from
-  /proc/net/tcp{,6} and admits callers whose uid equals its own. A browser on
-  the account's desktop, or a connection through that account's SSH tunnel,
-  lands straight in the UI; another account opening the same port gets 401.
-  Cross-site `Origin` is rejected, and `peer_auth: false` in config.json
-  restores token-only login.
-- `pex88 url` reports the sign-in mode. The browser prompt stays as a
-  fallback for local proxies and containers that cannot present the socket.
-- `tools/open-account.sh` verifies the new account with an `X-PEX88-Token`
-  header from a 0600 curl config file instead of `?token=` (refused since
-  v0.9.1), so the backup cron and the first snapshot are no longer skipped.
-
-## v0.9.1 (2026-12-11)
-
-Precision presets for the reduced RC netlist, and AC-safe defaults:
-
-- RC reduction gains a `precision` preset. `conservative` (5 % star/tree
-  gate, most accurate), `moderate` (default, 25 %) and `liberal` (50 %,
-  negative resistors dropped, TICER degree-6 pruning). Set it in the RC
-  dialog, `--precision` on the CLI or the job API; an explicit
-  `--max-r-error` still overrides the gate.
+- RC reduction gains a precision preset: `conservative` (5 % gate, most
+  accurate), `moderate` (default, 25 %) and `liberal` (50 %, negative
+  resistors dropped, TICER degree-6 pruning). Pick it in the RC dialog, the
+  CLI (`--precision`) or the job API; an explicit `--max-r-error` still wins.
+- Multi-process plans forward the preset to the worker child; before this
+  every plan with more than one worker ignored the negative-R and TICER
+  switches, so `liberal` matched `moderate` on GF22.
 - Negative-resistance nets are kept and skipped by default, and TICER no
   longer prunes edges, so reduced netlists stay AC-safe. GF22 bgr.dspf:
   3.18 MB / 5.4 % AC error at the two accurate presets versus 0.74 MB /
   16.4 % before.
-- Multi-process plans forward the preset switches to the worker child;
-  without this every plan with more than one worker ignored the negative-R
-  and TICER options, so `liberal` matched `moderate`.
 - View names label the extraction level for every technology; the GF45
-  example uses the actual `pex88_dspf_tran_nominal_p27C` view.
-- T28 gate-level extraction uses the extractor's own gate handling and an
-  xcell-device warning covers T12; transistor-level T12 jobs are blocked.
+  README example uses the actual `pex88_dspf_tran_nominal_p27C` view.
+- T28 gate-level extraction is corrected and an xcell-device warning covers
+  T12 and blocks transistor-level jobs; the extraction mode is recorded.
 - Carries the v0.9.0 lifecycle, temperature, capacitance-guard and
   automatic-plan locking fixes.
+
+# v0.9.0 — 2026-12-11
+
+- Harden restart, cancellation, view replacement and automatic plan locking.
+- Honor explicit zero temperature and the observed T12 cworst DSPF suffix.
+- Validate per-net capacitance and preserve partial-plan boundary coupling.
+- Internal canary only: RC reduction has unresolved electrical equivalence findings.
+
+# CHANGELOG
+
+## v0.9.3 (2026-12-12)
+
+Signed TICER and coupling accounting for the reduced RC netlist:
+
+- Nets that Calibre extracted with negative resistors are reduced by Kron
+  elimination with signed conductances instead of being kept whole.  The
+  terminal DC matrix is preserved, near-cancelling stars are left as anchors,
+  and negative elements that survive elimination stay in the DSPF.
+- The default coupling partners per victim rises from 3 to 20.  Dropping to
+  three weak partners is what dominated the AC error: GF22 bgr.dspf goes from
+  16.4 % (3 partners) to 4.7 % (20 partners) for about 60 kB.
+- `moderate` now uses signed TICER with degree-6 pruning.  GF22 bgr.dspf:
+  3.18 MB / 5.4 % before, 0.80 MB / 4.7 % after (75 % smaller).  T28, T12 and
+  GF45 stay below 0.4 % AC error on their reference netlists.
+- `conservative` keeps negative-R nets unreduced; `liberal` keeps the
+  drop-and-warn behaviour and lands on nearly the same netlist as `moderate`.
 
 ## v0.8.9 (2026-12-10)
 

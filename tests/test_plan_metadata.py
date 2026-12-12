@@ -56,7 +56,7 @@ class PlanMetadata(unittest.TestCase):
         self.assertIn("reduce_sec", data["timing"])
         self.assertEqual(data["execution"]["workers"], 1)
         self.assertFalse(data["execution"]["parallel"])
-        self.assertEqual(data["coupling"]["applied_kcc"], 3)
+        self.assertEqual(data["coupling"]["applied_kcc"], 20)
         self.assertEqual(data["totals"]["nets_in_source"], 2)
         self.assertEqual(data["totals"]["nets_processed"], 2)
         self.assertEqual(data["options"]["nets"], [])

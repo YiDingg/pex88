@@ -10,7 +10,7 @@ Virtuoso 菜单完成四种工艺的后仿视图创建。
 |---|---|---|---|
 | GF45 (45spclo) | StarRC | DSPF | transistor |
 | T28 (tsmcN28) | Calibre xRC | DSPF / SPECTRE / CALIBREVIEW | transistor / gate |
-| T12 (tsmcN12) | Calibre xACT | DSPF / SPECTRE | transistor / gate |
+| T12 (tsmcN12) | Calibre xACT | DSPF / SPECTRE / CALIBREVIEW | transistor / gate |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF / SPECTRE / CALIBREVIEW | transistor |
 
 ## 三种入口

@@ -110,7 +110,7 @@
     const rerr = parseFloat($("red-rerr").value);
     const procs = parseInt($("red-processes").value, 10);
     return {
-      kcc: isFinite(kcc) ? kcc : 3,
+      kcc: isFinite(kcc) ? kcc : 20,
       max_nodes: isFinite(nodes) ? nodes : 600,
       max_r_error: isFinite(rerr) ? Math.max(0, Math.min(100, rerr)) / 100 : 0.25,
       precision: $("red-precision").value || "moderate",
@@ -588,7 +588,7 @@
     $("red-badge").textContent = "";
     $("red-meta").textContent = "Job " + jobId;
     if (!sameJob) {
-      $("red-kcc").value = 3;
+      $("red-kcc").value = 20;
       $("red-nodes").value = 600;
       $("red-rerr").value = 25;
       $("red-precision").value = "moderate";
@@ -648,7 +648,8 @@
     }
     body.innerHTML = '<div class="plans-scroll"><table class="plans-table"><thead><tr>' +
       "<th>Time</th><th>Version</th><th>Elapsed</th><th>State</th><th>Setup</th>" +
-      "<th>Corner / Temp</th><th>Nets</th><th>Size</th>" +
+      "<th>Corner / Temp</th><th>Nets</th><th>Plan</th>" +
+      "<th title=\"Size of the reduced DSPF this plan writes\">Netlist</th>" +
       "<th class=\"plans-actions\"></th></tr></thead><tbody>" +
       rows.map((row, index) => {
         const cls = row.state === "running" ? "running"
@@ -681,6 +682,8 @@
           '<td class="mono">' + esc(corner) + "</td>" +
           '<td class="mono"' + netsTitle + '>' + esc(nets) + "</td>" +
           '<td class="mono">' + (row.size ? esc(fmtBytes(row.size)) : "—") + "</td>" +
+          '<td class="mono">' + (row.reduced_bytes
+            ? esc(fmtBytes(row.reduced_bytes)) : "—") + "</td>" +
           '<td class="plans-actions">' +
             '<button type="button" class="plans-apply" data-plan-act="apply" ' +
               'data-idx="' + index + '">Apply</button>' +
@@ -738,7 +741,7 @@
     $("red-algorithm").value = o.algorithm || "auto";
     $("red-ground").value = o.ground_mode || "rc";
     $("red-precision").value = o.precision || "moderate";
-    $("red-kcc").value = o.kcc === undefined ? 3 : o.kcc;
+    $("red-kcc").value = o.kcc === undefined ? 20 : o.kcc;
     $("red-nodes").value = o.max_nodes === undefined ? 600 : o.max_nodes;
     $("red-rerr").value = o.max_r_error === undefined
       ? 25 : Math.round(Number(o.max_r_error) * 100);

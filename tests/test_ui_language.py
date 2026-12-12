@@ -33,6 +33,16 @@ class UiLanguage(unittest.TestCase):
                 offenders.append("%s:%d: %s" % (path.name, number, line.strip()))
         self.assertEqual(offenders, [], "CJK outside Docs:\n" + "\n".join(offenders))
 
+    def test_topbar_links_to_github(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('class="gh-btn"', html)
+        self.assertIn('href="https://github.com/YiDingg/pex88"', html)
+        self.assertIn('target="_blank"', html)
+        # The GitHub icon is the right-most item in the top bar.
+        self.assertLess(html.index('id="server-pill"'), html.index('class="gh-btn"'))
+        css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".gh-btn", css)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ and, optionally, an OA view.
 | Algorithm | `auto` | `auto`, `star`, `tree`, `kstar`, `ticer_sparse`, `ticer` |
 | Ground net | `rc` | `rc` Keep RC, `rc_sparse` Simplify R, `ideal` Ideal ground |
 | Precision | `moderate` | `conservative` / `moderate` / `liberal`; see §1.1 |
-| Top K CC | 3 | Coupling partners kept per victim net |
+| Top K CC | 20 | Coupling partners kept per victim net; weak partners carry most of the crosstalk error |
 | Max nodes | 600 | Exact-reduction node limit; larger nets use TICER |
 | Max R error | preset | Skip a net whose star/tree/k-star R error exceeds this fraction; an explicit value overrides the preset gate |
 | Processes | Auto | Worker processes for the per-net reduction; Auto = min(8, CPUs, nets/8), capped by `plan_processes` |
@@ -20,15 +20,19 @@ and, optionally, an OA view.
 
 | Preset | Star/tree gate | Negative resistors | TICER pruning | GF22 bgr.dspf |
 |---|---:|---|---|---:|
-| `conservative` | 5 % | kept, net skipped | off | 3.18 MB, AC 5.4 % |
-| `moderate` (default) | 25 % | kept, net skipped | off | 3.18 MB, AC 5.4 % |
-| `liberal` | 50 % | dropped (warning) | degree 6 | 0.74 MB, AC 16.4 % |
+| `conservative` | 5 % | kept, net skipped | off | 3.20 MB, AC 4.1 % |
+| `moderate` (default) | 25 % | signed TICER | degree 6 | 0.80 MB, AC 4.7 % |
+| `liberal` | 50 % | dropped (warning) | degree 6 | 0.80 MB, AC 4.7 % |
 
-`conservative` and `moderate` only differ where a star/tree/k-star fit lands
-between 5 % and 25 %; GF22 has no such net, so both land on the same netlist.
-`liberal` is the old size-first behaviour and is not suitable for AC/noise
-sign-off. A non-default preset is written into the plan warnings and into the
-default view name (`pex88_schrc_c_...` / `pex88_schrc_l_...`).
+`moderate` runs Kron elimination with signed conductances on nets that contain
+negative resistors, so those nets are reduced instead of kept whole; the
+terminal DC matrix is preserved and negative elements stay in the output where
+they survive elimination. Coupling partners default to 20 per victim: on GF22
+bgr.dspf, keeping 3 partners leaves 16.4 % AC error while 20 partners leave
+4.7 % at a cost of 60 kB. `liberal` drops negative resistors first and lands on
+almost the same netlist, so it is only useful as a warn-and-continue mode.
+A non-default preset is written into the plan warnings and into the default
+view name (`pex88_schrc_c_...` / `pex88_schrc_l_...`).
 
 `auto` chooses by pin count and falls back to TICER sparse when the tree
 error exceeds 50 %. Large nets are eliminated low-degree first; the order
@@ -45,8 +49,9 @@ under a second.
 5. Click **Generate schematic with RC** to write the reduced netlist and OA
    view.
 
-**View plans** lists every cached plan for the job with its PEX88 version
-and corner/temperature; **Details** opens the full metadata (source hash,
+**View plans** lists every cached plan for the job with its PEX88 version,
+corner/temperature, plan-cache size (`Plan`) and the size of the reduced
+DSPF it writes (`Netlist`); **Details** opens the full metadata (source hash,
 timing, worker count, coupling coverage, pre-merge stats, skipped reasons).
 **Apply** loads its settings, **Delete** removes the cache after confirmation. A plan that has
 already produced a view is green **done** (hover shows the view name and
@@ -94,7 +99,7 @@ and can be instantiated in ADE.
 ## 6. CLI
 
 ```bash
-pex88 reduce <job_id> --kcc 3 --max-nodes 600 --processes 0   # 0 = auto
+pex88 reduce <job_id> --kcc 20 --max-nodes 600 --processes 0   # 0 = auto
 pex88 rc-view <job_id> --lib MyLib --cell INV_X2 --cdslib /path/cds.lib
 pex88 rc-view-batch --jobs id1,id2 --lib MyLib --cell INV_X2 --cdslib /path/cds.lib
 ```
