@@ -1,3 +1,9 @@
+# v0.9.4 — 2026-12-12
+
+- GDS/CDL 导出改为在运行目录写一份已解析的 `cds.lib` 副本: 所有 `DEFINE` 与
+  `INCLUDE` 目标按其声明文件所在目录绝对化, INCLUDE 递归展开; 用户 cds.lib 里的
+  相对路径在搬迁后不再导致 strmout/si 失败。
+
 # v0.9.2 — 2026-12-12
 
 - The Web UI admits the account's own browser without a token: the server
