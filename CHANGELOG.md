@@ -1,3 +1,14 @@
+# v0.9.9 — 2026-12-13
+
+- T12 CALIBREVIEW 现在包含寄生 R/C: `pex88/cellmap.py` 把 iCellmap 的
+  `c` / `r` / `l` 三项改写成 Calibre 的寄生映射形式
+  `((p cap c) (analogLib cap symbol) ((PLUS) (MINUS)))`; 此前写成
+  `(c (analogLib cap symbol) ((plus PLUS) (minus MINUS)))`, `fdiBA`
+  只当普通器件, 逐条报 FDI3032 并丢弃全部寄生 (T12 视图只剩器件)。
+- 实测 `tutorial_design_inv_small`: FDI3032 从 20 条降为 0, FDI3014 从 7 条
+  降为 0, 0 ERROR; 视图目录 36 KB → 92 KB, 日志出现
+  "Placing parasitic instances"。
+
 # v0.9.8 — 2026-12-13
 
 - 顶栏 GitHub 图标移到最右侧 (server pill 之后), 作为最靠右的图标。
