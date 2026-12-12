@@ -73,7 +73,7 @@ pex88 batch --technology t12 --lib mylib \
 - DSPF 视图是 OA smart view，同时保留 `design.dspf`。
 - SPECTRE 视图包含 `netlist.oa`、`spectre.scs`、`netlist` 以及
   `.spectre.pex` / `.pxi`，ADE 与命令行都能用。
-- CALIBREVIEW 写入真正的 CalibreView 原理图 (仅 T28 / GF22)。
+- CALIBREVIEW 写入真正的 CalibreView 原理图 (T28 / T12 / GF22)。
 
 同名视图默认不覆盖，确认覆盖提示后才会替换。
 

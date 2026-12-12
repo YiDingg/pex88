@@ -10,8 +10,9 @@ View names follow ``pex88_<viewType>_<level>_<corner>_p<temp>C``:
 DSPF and SPECTRE views are Virtuoso *text* views: a directory holding the
 extracted netlist plus a ``master.tag`` that points at it.  CALIBREVIEW is a
 real CalibreView: ``fdiBA`` reads the RVE netlist and the PDK cellmap and
-writes an OpenAccess schematic view (``sch.oa``).  Only technologies that
-ship a cellmap (T28, GF22) offer it; T12 has no cellmap.
+writes an OpenAccess schematic view (``sch.oa``).  T28 and GF22 ship a
+Calibre-format cellmap; T12 ships a TSMC iCellmap YAML, which is converted
+to the Calibre form in the staging directory before fdiBA runs.
 """
 
 import os
@@ -21,7 +22,8 @@ import subprocess
 import uuid
 from pathlib import Path
 
-from . import paths, technologies, viewmeta
+from . import cellmap, paths, technologies, viewmeta
+from .export import resolved_cdslib
 from .parallel_lock import lock_for_path
 from .util import ToolError, now_iso
 
@@ -284,9 +286,8 @@ def inspect(job, cfg, body=None, *, target_only=False):
     if fmt not in VIEW_TYPES:
         raise ToolError("View creation is not defined for format %s" % fmt)
     if fmt == "calibreview":
-        calview = ((technologies.technology(cfg, tech_id) or {}).get("settings") or {}).get(
-            "calview_cellmap")
-        if not calview:
+        settings = (technologies.technology(cfg, tech_id) or {}).get("settings") or {}
+        if not settings.get("calview_cellmap") and not settings.get("calview_icellmap"):
             raise ToolError("%s has no Calibre cellmap; use DSPF or SPECTRE" % tech_id.upper())
     cell, source = _source_file(job, tech_id, fmt)
     lib = (body.get("lib") or spec.get("lib") or "").strip()
@@ -690,9 +691,9 @@ def _create_calview(job, cfg, info, view_dir):
     """Run fdiBA so Calibre writes a real OA CalibreView into the library."""
     tech_id = (job.get("spec") or {}).get("technology") or ""
     tech = technologies.technology(cfg, tech_id) or {}
-    cellmap = ((tech.get("settings") or {}).get("calview_cellmap") or "").strip()
-    if not cellmap or not Path(cellmap).is_file():
-        raise ToolError("Calibre cellmap not found for %s: %s" % (tech_id.upper(), cellmap))
+    settings = tech.get("settings") or {}
+    cellmap_path = str(settings.get("calview_cellmap") or "").strip()
+    icellmap = str(settings.get("calview_icellmap") or "").strip()
 
     task = Path(job.get("task_dir") or "")
     cdslib = Path(info["cdslib"])
@@ -701,9 +702,20 @@ def _create_calview(job, cfg, info, view_dir):
 
     work = _new_staging_dir(task, ".calview")
     work.mkdir(parents=True)
+    if not cellmap_path:
+        if not icellmap or not Path(icellmap).is_file():
+            raise ToolError("Calibre cellmap not found for %s: %s"
+                            % (tech_id.upper(), icellmap or cellmap_path))
+        cellmap_path = str(cellmap.convert(icellmap, work / "cellmap.calibre"))
+    elif not Path(cellmap_path).is_file():
+        raise ToolError("Calibre cellmap not found for %s: %s"
+                        % (tech_id.upper(), cellmap_path))
+    # fdiBA resolves -oaLib through cds.lib in its working directory; relative
+    # DEFINE/INCLUDE paths must be anchored at the original file's directory.
+    resolved_cdslib(cdslib, work)
     cmd = ["fdiBA", "-system", "OA", "-64",
            "-calibreView", info["source"],
-           "-cellMap", cellmap,
+           "-cellMap", cellmap_path,
            "-oaLib", info["lib"],
            "-oaSchematic",
            "-oaView", info["view_name"],

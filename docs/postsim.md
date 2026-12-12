@@ -10,9 +10,9 @@ directory keeps the source DSPF and a log.
 |---|---|---|
 | DSPF | `layout.oa` (OA DSPF), `data.dm`, `design.dspf` | Yes |
 | SPECTRE | `netlist.oa`, `spectre.scs`, `netlist`, `.spectre.pex`, `.pxi` | Yes, with the Spectre view |
-| CALIBREVIEW | Real CalibreView schematic via `fdiBA` | T28/GF22 only |
+| CALIBREVIEW | Real CalibreView schematic via `fdiBA` | T28 / T12 / GF22 |
 
-T12 has no Calibre cellmap, so CALIBREVIEW is not offered.
+T12 uses the full iCellmap shipped at `PDK/iDeck/RCX/icellmap.yaml`.
 
 ## 2. Naming
 

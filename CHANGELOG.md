@@ -1,3 +1,15 @@
+# v0.9.7 — 2026-12-13
+
+- T12 支持 CALIBREVIEW: 使用 PDK 自带完整 iCellmap
+  `09_pdk_fullcustom/N12FFC/PDK/iDeck/RCX/icellmap.yaml` (166 个模型),
+  新增 `pex88/cellmap.py` 在视图生成的暂存目录把它转成 Calibre cellmap
+  格式, 再由 `fdiBA` 写真实 OA 视图; 提取与 Create post-view 均可选 CALIBREVIEW。
+  此前误判 "T12 无 cellmap", 根因是全树查找用了 `find ... | head -10`,
+  前 10 条全是 DeviceArrayAPI 的 cellMapping 示例, 真正的 cellmap 被截断。
+- `fdiBA` 的暂存目录补写一份绝对化的 `cds.lib` 副本, 修复视图生成时报
+  `The library ... can not be found` 的问题。
+- 顶栏新增 GitHub 图标, 点击打开 `https://github.com/YiDingg/pex88`。
+
 # v0.9.6 — 2026-12-12
 
 - View plans 弹窗加宽到 `min(1440px, 96vw)` (原 1080 px), 10 列表格更少折行。

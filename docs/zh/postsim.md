@@ -8,9 +8,9 @@
 |---|---|---|
 | DSPF | `layout.oa` (OA DSPF)、`data.dm`、`design.dspf` | 是 |
 | SPECTRE | `netlist.oa`、`spectre.scs`、`netlist`、`.spectre.pex`、`.pxi` | 是，用 Spectre 视图 |
-| CALIBREVIEW | 通过 `fdiBA` 写真实 CalibreView 原理图 | 仅 T28/GF22 |
+| CALIBREVIEW | 通过 `fdiBA` 写真实 CalibreView 原理图 | T28 / T12 / GF22 |
 
-T12 没有 Calibre cellmap，因此不提供 CALIBREVIEW。
+T12 使用 PDK 自带的完整 iCellmap `PDK/iDeck/RCX/icellmap.yaml`。
 
 ## 2. 命名
 

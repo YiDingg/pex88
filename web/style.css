@@ -513,6 +513,12 @@ button { font-family: inherit; }
   text-decoration: none;
 }
 .docs-btn:hover { background: rgba(255,255,255,.12); }
+.gh-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 6px;
+  color: #dce8f2; text-decoration: none;
+}
+.gh-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
 .mem-pill {
   font-size: 12px;
   font-variant-numeric: tabular-nums;

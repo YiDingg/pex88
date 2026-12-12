@@ -11,7 +11,7 @@ existing backend needs a profile, not code.
 |---|---|---|---|---|---|
 | GF45 (45spclo) | StarRC | DSPF | transistor | nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin, SigCmax, SigCmin | 8 |
 | T28 (tsmcN28) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW | transistor, gate | nominal | 16 |
-| T12 (tsmcN12) | Calibre xACT | DSPF, SPECTRE | transistor, gate | typical, cbest, cworst, rcbest, rcworst | 16 |
+| T12 (tsmcN12) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW | transistor, gate | typical, cbest, cworst, rcbest, rcworst | 16 |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW | transistor | nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin | 8 |
 
 All four default to 27 °C and accept `--temp`.
@@ -38,8 +38,9 @@ GF45 uses `.spf` for its StarRC output; the viewer accepts both DSPF and SPF.
 
 ## 4. Limits and differences
 
-- **T12 has no CALIBREVIEW**: no Calibre cellmap is shipped, so the format is
-  rejected in the UI and CLI.
+- **T12 CALIBREVIEW** uses the full iCellmap shipped with the PDK at
+  `PDK/iDeck/RCX/icellmap.yaml` (166 device models); the smaller
+  `iPDK_Patch_.../update_item/icellmap.yaml` is a subset of the same map.
 - **GF22 is transistor-level only**: the deck has no gate-recognition switch.
 - **GF45 is DSPF-only** and has no Calibre LVS/PHDB stages; it uses StarRC.
 - **T28 has one corner** (`nominal`); T12's non-typical corners put the tech
