@@ -27,12 +27,14 @@ class ReductionDialogUi(unittest.TestCase):
         self.assertIn("showPlanDetails", js)
         self.assertIn('"/plans/"', js)
         self.assertIn("<th>Version</th>", js)
-        self.assertIn("Netlist size", js)
+        self.assertIn("<th>Plan</th>", js)
+        self.assertIn(">Netlist</th>", js)
         self.assertIn("row.reduced_bytes", js)
         self.assertIn("<th>Corner / Temp</th>", js)
         css = (WEB / "reduction.css").read_text(encoding="utf-8")
         self.assertIn("#plan-details-modal", css)
         self.assertIn(".plans-details", css)
+        self.assertIn("min(1440px, 96vw)", css)
 
     def test_kpi_order_and_names(self):
         js = (WEB / "reduction.js").read_text(encoding="utf-8")

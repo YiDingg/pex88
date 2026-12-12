@@ -39,8 +39,8 @@ GF22 bgr.dspf 上只留 3 个时 AC 误差 16.4 %，留 20 个为 4.7 %，代价
 4. 需要时改选项再生成。
 5. 点击 **Generate schematic with RC** 写降阶网表与 OA 视图。
 
-**View plans** 列出该任务的全部缓存 plan，并显示 PEX88 版本、角点/温度、plan 缓存大小与
-该 plan 写出的降阶网表大小 (`Netlist size`)；
+**View plans** 列出该任务的全部缓存 plan，并显示 PEX88 版本、角点/温度、plan 缓存大小 (`Plan`) 与
+该 plan 写出的降阶网表 (`Netlist`)；
 **Details** 打开完整元数据 (DSPF 哈希、耗时、worker 数、耦合覆盖率、
 预化简统计与跳过原因)。**Apply** 回填其设置，**Delete** 确认后删缓存。已经生成过视图的 plan 显示绿色 **done**，悬停可看视图名与时间；状态记在 `<task>/reduction/applied.json`，删除 plan 缓存时一并清除。
 

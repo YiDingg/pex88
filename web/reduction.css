@@ -33,7 +33,7 @@ body.red-open { overflow: hidden; }
 }
 .red-plans:hover { background: rgba(255, 255, 255, .12); border-color: #fff; }
 #plans-modal { z-index: 1250; }
-.plans-card { width: min(1080px, 100%); }
+.plans-card { width: min(1440px, 96vw); }
 .plans-body { margin-top: 8px; }
 .plans-scroll { overflow-x: auto; }
 .plans-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }

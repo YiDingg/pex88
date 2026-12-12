@@ -1,3 +1,8 @@
+# v0.9.6 — 2026-12-12
+
+- View plans 弹窗加宽到 `min(1440px, 96vw)` (原 1080 px), 10 列表格更少折行。
+- 列表表头去掉 "size": `Plan size` → `Plan`, `Netlist size` → `Netlist`; 数值格式不变。
+
 # v0.9.5 — 2026-12-12
 
 - schrc View plans 增加 `Netlist size` 列: 显示该 plan 写出的降阶 DSPF 字节数,

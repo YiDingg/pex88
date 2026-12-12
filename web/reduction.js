@@ -648,8 +648,8 @@
     }
     body.innerHTML = '<div class="plans-scroll"><table class="plans-table"><thead><tr>' +
       "<th>Time</th><th>Version</th><th>Elapsed</th><th>State</th><th>Setup</th>" +
-      "<th>Corner / Temp</th><th>Nets</th><th>Plan size</th>" +
-      "<th title=\"Size of the reduced DSPF this plan writes\">Netlist size</th>" +
+      "<th>Corner / Temp</th><th>Nets</th><th>Plan</th>" +
+      "<th title=\"Size of the reduced DSPF this plan writes\">Netlist</th>" +
       "<th class=\"plans-actions\"></th></tr></thead><tbody>" +
       rows.map((row, index) => {
         const cls = row.state === "running" ? "running"
