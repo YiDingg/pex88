@@ -11,6 +11,7 @@
 | CALIBREVIEW | 通过 `fdiBA` 写真实 CalibreView 原理图 | T28 / T12 / GF22 |
 
 T12 使用 PDK 自带的完整 iCellmap `PDK/iDeck/RCX/icellmap.yaml`。
+v0.9.9 起生成的视图还包含提取出的寄生 R/C；更早版本生成的视图需要重建。
 
 ## 2. 命名
 

@@ -12,7 +12,9 @@ directory keeps the source DSPF and a log.
 | SPECTRE | `netlist.oa`, `spectre.scs`, `netlist`, `.spectre.pex`, `.pxi` | Yes, with the Spectre view |
 | CALIBREVIEW | Real CalibreView schematic via `fdiBA` | T28 / T12 / GF22 |
 
-T12 uses the full iCellmap shipped at `PDK/iDeck/RCX/icellmap.yaml`.
+T12 uses the full iCellmap shipped at `PDK/iDeck/RCX/icellmap.yaml`. Since
+v0.9.9 the generated view also contains the extracted parasitic R/C; views
+created by an earlier version must be regenerated.
 
 ## 2. Naming
 

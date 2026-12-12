@@ -2,7 +2,7 @@
 
 PEX88 wraps four backends. The table below describes the shipped defaults;
 technologies are data files (`config/technologies/*.yaml`, with site overrides
-in `/opt/pex88/site/technologies/`), so a new PDK that reuses an
+in `/data/tools/pex88/site/technologies/`), so a new PDK that reuses an
 existing backend needs a profile, not code.
 
 ## 1. Matrix
@@ -41,6 +41,8 @@ GF45 uses `.spf` for its StarRC output; the viewer accepts both DSPF and SPF.
 - **T12 CALIBREVIEW** uses the full iCellmap shipped with the PDK at
   `PDK/iDeck/RCX/icellmap.yaml` (166 device models); the smaller
   `iPDK_Patch_.../update_item/icellmap.yaml` is a subset of the same map.
+  Since v0.9.9 the view also contains the extracted parasitic R/C; views
+  created before v0.9.9 must be regenerated.
 - **GF22 is transistor-level only**: the deck has no gate-recognition switch.
 - **GF45 is DSPF-only** and has no Calibre LVS/PHDB stages; it uses StarRC.
 - **T28 has one corner** (`nominal`); T12's non-typical corners put the tech

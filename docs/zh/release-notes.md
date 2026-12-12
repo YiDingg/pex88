@@ -6,7 +6,13 @@
 
 | 版本 | 变更 |
 |---|---|
+| v0.9.9 | T12 CalibreView 含提取出的寄生 R/C；v0.9.9 之前生成的视图需要重建 |
+| v0.9.8 | GitHub 图标移到顶栏最右侧 |
 | v0.9.7 | T12 支持 CALIBREVIEW，使用 PDK 自带 iCellmap；顶栏增加 GitHub 仓库链接 |
+| v0.9.6 | View plans 弹窗加宽到 `min(1440px, 96vw)`；表头去掉 "size" |
+| v0.9.5 | View plans 在 plan 大小旁显示降阶网表大小 |
+| v0.9.4 | GDS/CDL 导出在搬迁前解析 `cds.lib` 的相对 DEFINE/INCLUDE 路径 |
+| v0.9.3 | 每个 victim 网的耦合伙伴 (`--kcc`) 默认 20；`moderate` 对负电阻网改用带符号 Kron 降阶，不再整网保留 |
 | v0.9.1 | RC 对话框、CLI 与任务 API 新增精度预设 (`conservative` / `moderate` / `liberal`); 负电阻网默认保留，TICER 剪边默认关闭，`moderate` 为 3.18 MB，旧的体积优先网表为 0.74 MB; 详见 [RC 降阶](reduction.md) §1.1 |
 | v0.8.7 | 顶栏显示 Web 服务的常驻内存 (每 5 s 刷新) 与 Restart 按钮，按钮调用 `pex88 restart`；当前版本的重启行为见 [本地 HTTP API](api.md) |
 | v0.8.0 | 后端选择与 deck 模板移入工艺 profile: `backend_flavor`、`deck_family`、GF45 LVS/StarRC 的 `${...}` 模板与 schema 校验 |
@@ -24,7 +30,7 @@
 | v0.7.4 | GDS + CDL 文件模式在电源网为空时改为弹窗确认自动检测，与库模式一致 |
 | v0.7.3 | 修复 GF45 任务误入 Calibre 后端；GDS / CDL / Output root 增加 Browse 按钮 |
 | v0.7.2 | 按账号限制工艺可见性 (`access.yaml`)；`pex88 config check` 校验 profile、工具与版本 |
-| v0.7.1 | pexhost/buildhost 主机 profile；工具路径、环境与可选 shell hook 由主机配置提供 |
+| v0.7.1 | 22124/22122 主机 profile；工具路径、环境与可选 shell hook 由主机配置提供 |
 | v0.6.43 | View details 把已删除的 svdb 行标注为 `auto-deleted` |
 | v0.6.42 | Netlist size 在计划预览时就显示降阶 DSPF 大小；View plans 把已生成过视图的 plan 标为绿色 `done` |
 | v0.6.41 | KCC 不变只换 Algorithm 或 Ground net 也会重算计划，手动计划都会写入缓存并在 View plans 中列出 |

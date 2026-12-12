@@ -7,7 +7,13 @@ This page highlights changes that alter how users work.
 
 | Version | Change |
 |---|---|
+| v0.9.9 | T12 CalibreView now contains the extracted parasitic R/C; views created before v0.9.9 must be regenerated |
+| v0.9.8 | The GitHub button moves to the far right of the top bar |
 | v0.9.7 | T12 gains CALIBREVIEW using the PDK iCellmap; the top bar links to the GitHub repository |
+| v0.9.6 | View plans widens to `min(1440px, 96vw)`; headers drop the word "size" |
+| v0.9.5 | View plans shows the reduced netlist size next to the plan size |
+| v0.9.4 | GDS and CDL export resolve relative `cds.lib` DEFINE/INCLUDE paths before relocating the file |
+| v0.9.3 | Coupling partners per victim net (`--kcc`) default to 20; `moderate` reduces negative-resistance nets with signed Kron instead of keeping them whole |
 | v0.9.1 | RC dialog, CLI and job API gain a precision preset (`conservative` / `moderate` / `liberal`); negative-resistance nets are kept by default and TICER pruning is off, so `moderate` costs 3.18 MB where the old size-first netlist was 0.74 MB; see [RC reduction](reduction.md) §1.1 |
 | v0.8.7 | The top bar shows the web service's resident memory (refreshed every 5 s) and a Restart button that calls `pex88 restart`; see [Local HTTP API](api.md) for the current restart behavior |
 | v0.8.0 | Backend selection and deck templates move into technology profiles: `backend_flavor`, `deck_family`, external `${...}` templates for GF45 LVS/StarRC, and schema validation |
@@ -25,7 +31,7 @@ This page highlights changes that alter how users work.
 | v0.7.4 | GDS + CDL file mode confirms power/ground auto-detection in a dialog, matching the library flow |
 | v0.7.3 | GF45 jobs dispatch to the StarRC backend again; GDS / CDL / Output root gain Browse buttons |
 | v0.7.2 | Account-level technology visibility (`access.yaml`); `pex88 config check` validates profiles, tools and versions |
-| v0.7.1 | Host profiles for pexhost/buildhost; tool paths, environment and optional shell hook come from the host profile |
+| v0.7.1 | Host profiles for 22124/22122; tool paths, environment and optional shell hook come from the host profile |
 | v0.6.43 | View details labels the removed svdb row `auto-deleted` |
 | v0.6.42 | Netlist size shows the reduced DSPF size already in the plan preview; View plans marks a plan that produced a view as green `done` |
 | v0.6.41 | Changing Algorithm or Ground net rebuilds the plan even when KCC stays the same, so every manual plan is cached and listed in View plans |

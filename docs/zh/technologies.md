@@ -1,6 +1,6 @@
 # 工艺与限制
 
-PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文件 (`config/technologies/*.yaml`，站点覆盖放 `/opt/pex88/site/technologies/`)，复用现有后端的新 PDK 只需一份 profile，不用改代码。
+PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文件 (`config/technologies/*.yaml`，站点覆盖放 `/data/tools/pex88/site/technologies/`)，复用现有后端的新 PDK 只需一份 profile，不用改代码。
 
 ## 1. 能力矩阵
 
@@ -38,6 +38,7 @@ GF45 的 StarRC 输出用 `.spf`；查看器同时接受 DSPF 与 SPF。
 - **T12 的 CALIBREVIEW** 使用 PDK 自带的完整 iCellmap
   `PDK/iDeck/RCX/icellmap.yaml` (166 个器件模型)；`iPDK_Patch_.../update_item/icellmap.yaml`
   是同一份映射的较小子集。
+  v0.9.9 起视图还包含提取出的寄生 R/C；更早版本生成的视图需要重建。
 - **GF22 只支持晶体管级**: deck 没有 gate 识别开关。
 - **GF45 只支持 DSPF**，没有 Calibre LVS/PHDB 阶段，走 StarRC。
 - **T28 只有一个角点** (`nominal`)；T12 非 typical 角点的 tech 文件在 `<corner>/Tech/<corner>/`，Calibre 可能写 `_CCbest` / `_CCworst` 后缀，PEX88 会改名为 `<cell>.<ext>`。
