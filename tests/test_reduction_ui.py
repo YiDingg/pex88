@@ -27,6 +27,8 @@ class ReductionDialogUi(unittest.TestCase):
         self.assertIn("showPlanDetails", js)
         self.assertIn('"/plans/"', js)
         self.assertIn("<th>Version</th>", js)
+        self.assertIn("Netlist size", js)
+        self.assertIn("row.reduced_bytes", js)
         self.assertIn("<th>Corner / Temp</th>", js)
         css = (WEB / "reduction.css").read_text(encoding="utf-8")
         self.assertIn("#plan-details-modal", css)

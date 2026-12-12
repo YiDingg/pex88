@@ -424,6 +424,33 @@ Cg_1 OUT VSS 1f
         self.assertIsNot(first, other)
         self.assertEqual(first.as_dict()["totals"]["nets_reduced"], 1)
 
+    def test_cache_records_the_reduced_netlist_size(self):
+        text = """*|DSPF 1.5
+*|DESIGN demo
+*|GROUND_NET VSS
+.subckt demo IN OUT VSS
+*|NET OUT 1f
+*|P (OUT B 0.0 1.0 2.0)
+Cg_1 OUT VSS 1f
+.ends
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp)
+            (task / "demo.dspf").write_text(text, encoding="utf-8")
+            job = {"id": "cache-size", "task_dir": str(task), "cell": "demo",
+                   "spec": {"cell": "demo"}}
+            service.clear_plan_cache()
+            plan = service.build_plan_cached(job, require_persisted=True)
+            rows = service.list_plan_caches(job)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["reduced_bytes"],
+                             service.reduced_dspf_size(plan))
+            self.assertGreater(rows[0]["reduced_bytes"], 0)
+            out = task / "red"
+            service.write_artifacts(plan, out)
+            self.assertEqual(rows[0]["reduced_bytes"],
+                             (out / "reduced.dspf").stat().st_size)
+
     def test_algorithm_and_ground_change_the_cache_key(self):
         text = """*|DSPF 1.5
 *|DESIGN demo

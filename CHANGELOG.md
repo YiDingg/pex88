@@ -1,3 +1,8 @@
+# v0.9.5 — 2026-12-12
+
+- schrc View plans 增加 `Netlist size` 列: 显示该 plan 写出的降阶 DSPF 字节数,
+  与 plan 缓存大小 (`Plan size`) 并列; 计划生成时把大小写入缓存, 旧缓存显示 —。
+
 # v0.9.4 — 2026-12-12
 
 - GDS/CDL 导出改为在运行目录写一份已解析的 `cds.lib` 副本: 所有 `DEFINE` 与

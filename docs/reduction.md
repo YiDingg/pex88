@@ -49,8 +49,9 @@ under a second.
 5. Click **Generate schematic with RC** to write the reduced netlist and OA
    view.
 
-**View plans** lists every cached plan for the job with its PEX88 version
-and corner/temperature; **Details** opens the full metadata (source hash,
+**View plans** lists every cached plan for the job with its PEX88 version,
+corner/temperature, plan-cache size and the size of the reduced DSPF it
+writes (`Netlist size`); **Details** opens the full metadata (source hash,
 timing, worker count, coupling coverage, pre-merge stats, skipped reasons).
 **Apply** loads its settings, **Delete** removes the cache after confirmation. A plan that has
 already produced a view is green **done** (hover shows the view name and

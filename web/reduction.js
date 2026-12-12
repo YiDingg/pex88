@@ -648,7 +648,8 @@
     }
     body.innerHTML = '<div class="plans-scroll"><table class="plans-table"><thead><tr>' +
       "<th>Time</th><th>Version</th><th>Elapsed</th><th>State</th><th>Setup</th>" +
-      "<th>Corner / Temp</th><th>Nets</th><th>Size</th>" +
+      "<th>Corner / Temp</th><th>Nets</th><th>Plan size</th>" +
+      "<th title=\"Size of the reduced DSPF this plan writes\">Netlist size</th>" +
       "<th class=\"plans-actions\"></th></tr></thead><tbody>" +
       rows.map((row, index) => {
         const cls = row.state === "running" ? "running"
@@ -681,6 +682,8 @@
           '<td class="mono">' + esc(corner) + "</td>" +
           '<td class="mono"' + netsTitle + '>' + esc(nets) + "</td>" +
           '<td class="mono">' + (row.size ? esc(fmtBytes(row.size)) : "—") + "</td>" +
+          '<td class="mono">' + (row.reduced_bytes
+            ? esc(fmtBytes(row.reduced_bytes)) : "—") + "</td>" +
           '<td class="plans-actions">' +
             '<button type="button" class="plans-apply" data-plan-act="apply" ' +
               'data-idx="' + index + '">Apply</button>' +

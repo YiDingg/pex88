@@ -315,6 +315,7 @@ def save_plan_cache(job, plan, options, *, source_stamp=None):
         "elapsed_sec": plan.elapsed_sec,
         "source": {"path": source, "mtime_ns": mtime, "size": size, "sha256": digest},
         "options": options,
+        "reduced_bytes": reduced_dspf_size(plan),
         "plan": plan.as_dict(),
     }
     tmp = path.with_name(path.name + ".tmp.%d" % os.getpid())
@@ -448,6 +449,7 @@ def list_plan_caches(job):
             "file": path.name,
             "path": str(path),
             "size": stat.st_size,
+            "reduced_bytes": data.get("reduced_bytes"),
             "time": data.get("created") or time.strftime(
                 "%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)),
             "elapsed_sec": data.get("elapsed_sec"),
@@ -910,6 +912,7 @@ def clear_plan_cache():
 
 def write_artifacts(plan, out_dir):
     text = netlist.render_reduced_dspf(plan.source, plan.reductions, plan.ground_net)
+    plan._reduced_bytes = len(text.encode("utf-8"))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "reduction.json").write_text(
