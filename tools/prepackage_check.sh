@@ -63,6 +63,21 @@ if docs.is_dir() and built.is_file():
 print("docs.json is up to date")
 PY
 
+echo "== docs release-notes coverage =="
+"$PY" - <<'PY'
+import sys
+from pathlib import Path
+
+ver = Path("VERSION").read_text(encoding="utf-8").strip()
+pages = [Path("docs/release-notes.md"), Path("docs/zh/release-notes.md")]
+missing = [str(p) for p in pages if ("| v%s |" % ver) not in p.read_text(encoding="utf-8")]
+if missing:
+    print("FAIL: VERSION %s has no row in: %s" % (ver, ", ".join(missing)))
+    print("      add a release-notes row (English and Chinese) before packaging")
+    sys.exit(1)
+print("release-notes has a row for v%s in both languages" % ver)
+PY
+
 echo "== bump_version.sh embedded python =="
 "$PY" - <<'PY'
 import sys

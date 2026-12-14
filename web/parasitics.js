@@ -16,6 +16,7 @@
     termA: "",
     termB: "",
     layoutOn: true,
+    portNamesOn: true,
     topo: null,
   };
 
@@ -31,6 +32,19 @@
     const text = String(name || "");
     max = max || 28;
     return text.length > max ? text.slice(0, max - 1) + "…" : text;
+  }
+
+  /* Terminal label: keep the trailing pin suffix (":s", ":d", ":b") and the
+   * last part of the hierarchy, dropping the head with a leading ellipsis. */
+  function portLabel(name, max) {
+    const text = String(name || "");
+    max = max || 22;
+    if (text.length <= max) return text;
+    const m = text.match(/(:[^:/]+)$/);
+    const tail = m ? m[1] : "";
+    const body = m ? text.slice(0, text.length - tail.length) : text;
+    const keep = Math.max(4, max - tail.length - 1);
+    return "…" + body.slice(-keep) + tail;
   }
 
   const fmtC = (f) => window.PexFmt.C(f);
@@ -665,33 +679,50 @@
     if (d.path && d.path.edges) {
       d.path.edges.forEach((e) => { pathEdges[e[0] + "\u0000" + e[1]] = true; pathEdges[e[1] + "\u0000" + e[0]] = true; });
     }
-    let svg = '<svg class="paras-topo-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img">' +
-      '<g id="paras-topo-g">';
+    const lineSvg = (e, a, b, onPath) =>
+      '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) +
+      '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) +
+      '" class="' + (onPath ? "paras-topo-path" : "paras-topo-edge") +
+      '" data-a="' + esc(e.a) + '" data-b="' + esc(e.b) + '"><title>' +
+      esc(e.a + " — " + e.b + " · " + fmtR(e.r)) + '</title></line>';
+    let edgeOut = "", pathOut = "";
     topo.edges.forEach((e) => {
       const a = nodeMap[e.a], b = nodeMap[e.b];
       if (!a || !b || !isFinite(a.x) || !isFinite(b.x)) return;
-      const onPath = pathEdges[e.a + "\u0000" + e.b];
-      svg += '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) +
-        '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) +
-        '" class="' + (onPath ? "paras-topo-path" : "paras-topo-edge") + '"><title>' +
-        esc(e.a + " — " + e.b + " · " + fmtR(e.r)) + '</title></line>';
+      if (pathEdges[e.a + "\u0000" + e.b]) pathOut += lineSvg(e, a, b, true);
+      else edgeOut += lineSvg(e, a, b, false);
     });
+    let nodeOut = "", labelOut = "";
     topo.nodes.forEach((n) => {
       if (!isFinite(n.x)) return;
       const r = 2.5 + 7 * Math.sqrt((n.c || 0) / maxC);
       const cls = n.terminal ? "paras-topo-node terminal" : "paras-topo-node";
-      svg += '<circle cx="' + px(n.x).toFixed(1) + '" cy="' + py(n.y).toFixed(1) +
-        '" r="' + r.toFixed(1) + '" class="' + cls + '"><title>' +
-        esc(n.name + (n.c ? " · " + fmtC(n.c) : "")) + '</title></circle>';
+      nodeOut += '<circle cx="' + px(n.x).toFixed(1) + '" cy="' + py(n.y).toFixed(1) +
+        '" r="' + r.toFixed(1) + '" class="' + cls + '" data-node="' + esc(n.name) +
+        '"><title>' + esc(n.name + (n.c ? " · " + fmtC(n.c) : "")) + '</title></circle>';
       if (n.terminal) {
-        svg += '<text x="' + (px(n.x) + 5).toFixed(1) + '" y="' + (py(n.y) - 5).toFixed(1) +
-          '" class="paras-topo-label">' + esc(shortName(n.name, 18)) + '</text>';
+        const lx = px(n.x), ly = py(n.y);
+        const flip = lx > w * 0.6;
+        labelOut += '<text x="' + (flip ? lx - 5 : lx + 5).toFixed(1) +
+          '" y="' + (ly < 18 ? ly + 15 : ly - 5).toFixed(1) +
+          '" class="paras-topo-label"' + (flip ? ' text-anchor="end"' : '') + '>' +
+          esc(portLabel(n.name, 22)) + '</text>';
       }
     });
-    svg += '</g></svg>';
+    /* Path edges go into their own layer after the nodes so a shorted node
+     * cannot hide the highlighted R path; labels stay above both. */
+    const svg = '<svg class="paras-topo-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img">' +
+      '<g id="paras-topo-g">' +
+      '<g class="paras-topo-edges">' + edgeOut + '</g>' +
+      '<g class="paras-topo-nodes">' + nodeOut + '</g>' +
+      '<g class="paras-topo-paths">' + pathOut + '</g>' +
+      '<g class="paras-topo-labels' + (state.portNamesOn ? "" : " off") + '">' +
+      labelOut + '</g>' +
+      '</g></svg>';
     box.innerHTML = '<div class="paras-topo-tools">' +
       '<button type="button" data-topo="layout" title="Show layout GDS under the RC graph">Layout</button>' +
       '<button type="button" data-topo="fit" title="Fit RC topology to the window">Fit</button>' +
+      '<button type="button" data-topo="names" title="Show port names on terminal nodes">Port names</button>' +
       '</div>' + svg +
       '<div class="paras-topo-legend"><span><i class="dot"></i>Node</span>' +
       '<span><i class="dot terminal"></i>Terminal</span><span><i class="line"></i>R</span>' +
@@ -707,8 +738,50 @@
     box.querySelector('[data-topo="fit"]').addEventListener("click", () => {
       view.fit();
     });
+    box.querySelector('[data-topo="names"]').addEventListener("click", () => {
+      setPortNames(!state.portNamesOn);
+    });
     setLayoutButton(state.layoutOn);
+    setPortNames(state.portNamesOn);
+    bindTopoHover(svgEl);
     if (state.layoutOn) applyLayout(true);
+  }
+
+  function setPortNames(on) {
+    state.portNamesOn = !!on;
+    const g = document.querySelector("#paras-topology .paras-topo-labels");
+    if (g) g.classList.toggle("off", !on);
+    const btn = document.querySelector('#paras-topology [data-topo="names"]');
+    if (btn) {
+      btn.classList.toggle("active", !!on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  /* Hovering a node grows it and highlights every resistor touching it, so an
+   * internal node can be located without printing all labels at once. */
+  function bindTopoHover(svg) {
+    if (!svg) return;
+    const adj = {};
+    Array.prototype.forEach.call(svg.querySelectorAll("line[data-a]"), (ln) => {
+      [ln.getAttribute("data-a"), ln.getAttribute("data-b")].forEach((key) => {
+        (adj[key] = adj[key] || []).push(ln);
+      });
+    });
+    Array.prototype.forEach.call(svg.querySelectorAll("circle[data-node]"), (c) => {
+      const name = c.getAttribute("data-node");
+      const r0 = parseFloat(c.getAttribute("r")) || 3;
+      c.addEventListener("mouseenter", () => {
+        c.setAttribute("r", (r0 * 1.7).toFixed(1));
+        c.classList.add("hover");
+        (adj[name] || []).forEach((ln) => ln.classList.add("hl"));
+      });
+      c.addEventListener("mouseleave", () => {
+        c.setAttribute("r", r0.toFixed(1));
+        c.classList.remove("hover");
+        (adj[name] || []).forEach((ln) => ln.classList.remove("hl"));
+      });
+    });
   }
 
   function svgPoint(svg, ev) {

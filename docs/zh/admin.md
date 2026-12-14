@@ -1,18 +1,18 @@
 # 管理与共享部署
 
-本页给维护 22124 共享安装的账号。普通用户只需要 `pex88 restart` 与 `pex88 url`。
+本页给维护 pexhost 共享安装的账号。普通用户只需要 `pex88 restart` 与 `pex88 url`。
 
 ## 1. 安装布局
 
 ```text
-/data/tools/pex88/
+/opt/pex88/
 ├── current -> v0.9.9
 ├── v0.8.9/            上一版，保留用于回滚
 ├── v0.9.9/            当前安装
 └── pex88_kb/           共享问题库
 ```
 
-版本目录 `root:root`，用户只读；共享问题库对 `ai_dy` 与 `dy2025` 可写。
+版本目录 `root:root`，用户只读；共享问题库对 `user1` 与 `user2` 可写。
 
 ## 2. ACL
 
@@ -25,26 +25,26 @@ Web 的 Restart 与命令行 `pex88 restart` 共用运行中服务的队列守�
 每个账号执行一次：
 
 ```bash
-bash /data/tools/pex88/current/install.sh
+bash /opt/pex88/current/install.sh
 source ~/.bashrc
 pex88 restart
 pex88 url
 ```
 
-端口固定：ai_dy `8901`，dy2025 `8902`。token 在 `~/.pex88/`，权限 `0600`。不要写站点级或用户级 `cdsinit`；Virtuoso 菜单由用户手工加载 `skill/pex88_menu.il`。
+端口固定：user1 `8901`，user2 `8902`。token 在 `~/.pex88/`，权限 `0600`。不要写站点级或用户级 `cdsinit`；Virtuoso 菜单由用户手工加载 `skill/pex88_menu.il`。
 
 ## 4. 升级
 
 ```bash
 # 在别处构建好包，拷到 /tmp，然后以 root:
 tar xzf pex88_v<ver>_<stamp>.tar.gz -C /tmp/pex88_root_<tag>
-cp -a /tmp/pex88_root_<tag>/pex88_v<ver>_<stamp> /data/tools/pex88/v<ver>
-chown -R root:root /data/tools/pex88/v<ver>
-chmod -R u=rwX,g=rX,o= /data/tools/pex88/v<ver>
-setfacl -R -m u:ai_dy:rX,u:dy2025:rX /data/tools/pex88/v<ver>
-ln -sfn v<ver> /data/tools/pex88/current
-su - ai_dy -c 'source ~/.bashrc; pex88 restart'
-su - dy2025 -c 'source ~/.bashrc; pex88 restart'
+cp -a /tmp/pex88_root_<tag>/pex88_v<ver>_<stamp> /opt/pex88/v<ver>
+chown -R root:root /opt/pex88/v<ver>
+chmod -R u=rwX,g=rX,o= /opt/pex88/v<ver>
+setfacl -R -m u:user1:rX,u:user2:rX /opt/pex88/v<ver>
+ln -sfn v<ver> /opt/pex88/current
+su - user1 -c 'source ~/.bashrc; pex88 restart'
+su - user2 -c 'source ~/.bashrc; pex88 restart'
 ```
 
 部署脚本会比较包内与共享 `causes.json` 的版本，只有更高才覆盖，并先做时间戳备份。
@@ -52,9 +52,9 @@ su - dy2025 -c 'source ~/.bashrc; pex88 restart'
 ## 5. 回滚
 
 ```bash
-ln -sfn v<old> /data/tools/pex88/current
-cp -a /data/tools/pex88/pex88_kb/causes.json.bak.<stamp> \
-      /data/tools/pex88/pex88_kb/causes.json
+ln -sfn v<old> /opt/pex88/current
+cp -a /opt/pex88/pex88_kb/causes.json.bak.<stamp> \
+      /opt/pex88/pex88_kb/causes.json
 ```
 
 重启两个账号。工具版本与问题库可独立回滚。
@@ -105,7 +105,7 @@ pex88 backup restore --key config.json --stamp 20261210-031000-0001
 pex88 backup prune --days 360
 ```
 
-存储默认 `/data/pex88_backup/<user>/objects/<key>`，不可写时回落到
+存储默认 `/opt/pex88_backup/<user>/objects/<key>`，不可写时回落到
 `~/.pex88/backup` (`PEX88_BACKUP_ROOT` 可覆盖)。保留 360 天、每键最多 500 份。
 
 ### 健康检查
@@ -133,7 +133,7 @@ profile 是数据，不是代码：
 
 ```text
 config/technologies/*.yaml    随包默认工艺
-config/hosts/*.yaml           随包默认主机 (22124、22122、generic)
+config/hosts/*.yaml           随包默认主机 (pexhost、buildhost、generic)
 site/technologies/*.yaml      站点覆盖 (可选)
 site/hosts/*.yaml             站点覆盖 (可选)
 ```
@@ -155,9 +155,9 @@ pex88 config check --deep
 `site/site.yaml` 存放代码里不该出现的三个绝对路径:
 
 ```yaml
-work_root: /data/Work_%s/PEX88    # %s 是账号名
-kb_dir: /data/tools/pex88/pex88_kb
-backup_root: /data/pex88_backup
+work_root: /work/%s/PEX88    # %s 是账号名
+kb_dir: /opt/pex88/pex88_kb
+backup_root: /opt/pex88_backup
 ```
 
 文件或某个键缺失时, 回退到相对账号的默认值 (`~/PEX88/<账号>`, `~/.pex88/kb`,
@@ -170,10 +170,10 @@ backup_root: /data/pex88_backup
 
 ```yaml
 default_policy: deny
-admins: [ai_dy]
+admins: [user1]
 accounts:
-  ai_dy:  [gf45, t28, t12, gf22]
-  dy2025: [t28, t12]
+  user1:  [gf45, t28, t12, gf22]
+  user2: [t28, t12]
 ```
 
 最终列表为 `accounts[账号] ∩ host.enabled_technologies`；管理员可见全部。未授权
@@ -181,6 +181,6 @@ accounts:
 查看。核对：
 
 ```bash
-pex88 access --account dy2025
+pex88 access --account user2
 ```
 

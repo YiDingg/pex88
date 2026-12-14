@@ -2,7 +2,7 @@
 
 PEX88 wraps four backends. The table below describes the shipped defaults;
 technologies are data files (`config/technologies/*.yaml`, with site overrides
-in `/data/tools/pex88/site/technologies/`), so a new PDK that reuses an
+in `/opt/pex88/site/technologies/`), so a new PDK that reuses an
 existing backend needs a profile, not code.
 
 ## 1. Matrix

@@ -1,12 +1,12 @@
 # Administration and Shared Deployment
 
-This page is for the account that maintains the shared install on 22124.
+This page is for the account that maintains the shared install on pexhost.
 Ordinary users only need `pex88 restart` and `pex88 url`.
 
 ## 1. Install layout
 
 ```text
-/data/tools/pex88/
+/opt/pex88/
 ├── current -> v0.9.9
 ├── v0.8.9/            previous version, kept for rollback
 ├── v0.9.9/            installed version
@@ -27,13 +27,13 @@ Web Restart and `pex88 restart` use the running service’s queue guard. Queued,
 Each account runs once:
 
 ```bash
-bash /data/tools/pex88/current/install.sh
+bash /opt/pex88/current/install.sh
 source ~/.bashrc
 pex88 restart
 pex88 url
 ```
 
-Ports are fixed: ai_dy `8901`, dy2025 `8902`. Tokens live in `~/.pex88/` with
+Ports are fixed: user1 `8901`, user2 `8902`. Tokens live in `~/.pex88/` with
 mode `0600`. Do not write a site-wide or user `cdsinit`; the Virtuoso menu is
 loaded manually from `skill/pex88_menu.il`.
 
@@ -42,13 +42,13 @@ loaded manually from `skill/pex88_menu.il`.
 ```bash
 # build the package elsewhere, copy to /tmp, then as root:
 tar xzf pex88_v<ver>_<stamp>.tar.gz -C /tmp/pex88_root_<tag>
-cp -a /tmp/pex88_root_<tag>/pex88_v<ver>_<stamp> /data/tools/pex88/v<ver>
-chown -R root:root /data/tools/pex88/v<ver>
-chmod -R u=rwX,g=rX,o= /data/tools/pex88/v<ver>
-setfacl -R -m u:ai_dy:rX,u:dy2025:rX /data/tools/pex88/v<ver>
-ln -sfn v<ver> /data/tools/pex88/current
-su - ai_dy -c 'source ~/.bashrc; pex88 restart'
-su - dy2025 -c 'source ~/.bashrc; pex88 restart'
+cp -a /tmp/pex88_root_<tag>/pex88_v<ver>_<stamp> /opt/pex88/v<ver>
+chown -R root:root /opt/pex88/v<ver>
+chmod -R u=rwX,g=rX,o= /opt/pex88/v<ver>
+setfacl -R -m u:user1:rX,u:user2:rX /opt/pex88/v<ver>
+ln -sfn v<ver> /opt/pex88/current
+su - user1 -c 'source ~/.bashrc; pex88 restart'
+su - user2 -c 'source ~/.bashrc; pex88 restart'
 ```
 
 The deploy script compares the bundled and shared `causes.json` and only
@@ -57,9 +57,9 @@ overwrites when the bundled version is higher, after a timestamped backup.
 ## 5. Rollback
 
 ```bash
-ln -sfn v<old> /data/tools/pex88/current
-cp -a /data/tools/pex88/pex88_kb/causes.json.bak.<stamp> \
-      /data/tools/pex88/pex88_kb/causes.json
+ln -sfn v<old> /opt/pex88/current
+cp -a /opt/pex88/pex88_kb/causes.json.bak.<stamp> \
+      /opt/pex88/pex88_kb/causes.json
 ```
 
 Restart both accounts. Tool version and problem library roll back
@@ -113,7 +113,7 @@ pex88 backup restore --key config.json --stamp 20261210-031000-0001
 pex88 backup prune --days 360
 ```
 
-Storage defaults to `/data/pex88_backup/<user>/objects/<key>` and falls back to
+Storage defaults to `/opt/pex88_backup/<user>/objects/<key>` and falls back to
 `~/.pex88/backup` when that path is not writable (`PEX88_BACKUP_ROOT`
 overrides). Retention is 360 days and at most 500 snapshots per key.
 
@@ -146,7 +146,7 @@ Profiles are data, not code:
 
 ```text
 config/technologies/*.yaml    package defaults
-config/hosts/*.yaml           package defaults (22124, 22122, generic)
+config/hosts/*.yaml           package defaults (pexhost, buildhost, generic)
 site/technologies/*.yaml      site overrides (optional)
 site/hosts/*.yaml             site overrides (optional)
 ```
@@ -168,9 +168,9 @@ pex88 config check --deep
 `site/site.yaml` holds the three absolute paths the code must not carry:
 
 ```yaml
-work_root: /data/Work_%s/PEX88    # %s is the account name
-kb_dir: /data/tools/pex88/pex88_kb
-backup_root: /data/pex88_backup
+work_root: /work/%s/PEX88    # %s is the account name
+kb_dir: /opt/pex88/pex88_kb
+backup_root: /opt/pex88_backup
 ```
 
 A missing file or a missing key falls back to an account-relative default
@@ -186,10 +186,10 @@ technologies an account can submit:
 
 ```yaml
 default_policy: deny
-admins: [ai_dy]
+admins: [user1]
 accounts:
-  ai_dy:  [gf45, t28, t12, gf22]
-  dy2025: [t28, t12]
+  user1:  [gf45, t28, t12, gf22]
+  user2: [t28, t12]
 ```
 
 The effective list is `accounts[account] ∩ host.enabled_technologies`; admins
@@ -198,6 +198,6 @@ rejected by `/api/run` and the CLI with 403 or an error. Existing jobs stay
 readable. Check with:
 
 ```bash
-pex88 access --account dy2025
+pex88 access --account user2
 ```
 

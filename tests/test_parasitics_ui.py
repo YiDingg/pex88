@@ -90,3 +90,38 @@ class TopologyLayoutDefault(unittest.TestCase):
         js = (Path(__file__).resolve().parent.parent / "web" / "parasitics.js").read_text(
             encoding="utf-8")
         self.assertIn("layoutOn: true,", js)
+
+
+class TopologyPortNames(unittest.TestCase):
+    WEB = Path(__file__).resolve().parent.parent / "web"
+
+    def _js(self):
+        return (self.WEB / "parasitics.js").read_text(encoding="utf-8")
+
+    def _css(self):
+        return (self.WEB / "parasitics.css").read_text(encoding="utf-8")
+
+    def test_toggle_button_and_default_on(self):
+        js = self._js()
+        self.assertIn('data-topo="names"', js)
+        self.assertIn("Port names", js)
+        self.assertIn("portNamesOn: true,", js)
+        self.assertIn(".paras-topo-labels.off", self._css())
+
+    def test_labels_keep_the_port_suffix(self):
+        js = self._js()
+        self.assertIn("function portLabel(", js)
+        self.assertIn('text.match(/(:[^:/]+)$/)', js)
+        self.assertIn("portLabel(n.name, 22)", js)
+
+    def test_path_layer_is_drawn_above_nodes(self):
+        js = self._js()
+        self.assertGreater(js.index("paras-topo-paths"), js.index("paras-topo-nodes"))
+        self.assertIn(".paras-topo-path { stroke: var(--red); stroke-width: 1.8; }",
+                      self._css())
+
+    def test_hover_highlights_adjacent_resistors(self):
+        js = self._js()
+        self.assertIn("bindTopoHover", js)
+        self.assertIn('data-node="', js)
+        self.assertIn(".paras-topo-edge.hl", self._css())

@@ -310,7 +310,7 @@ Loading the menu prints a one-time banner in the CIW:
 
 ```text
 ============================================================
-PEX88 v0.9.9 2026.12.13 | PEX88 multi-process extraction
+PEX88 v0.9.10 2026.12.14 | PEX88 multi-process extraction
 Loaded: Dec  2 03:12:40 2026
 Menu: CIW + layout | CLI: pex88 | Web: per-user port (run: pex88 url)
 Tool root: /opt/pex88/current

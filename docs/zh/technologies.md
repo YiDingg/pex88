@@ -1,6 +1,6 @@
 # 工艺与限制
 
-PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文件 (`config/technologies/*.yaml`，站点覆盖放 `/data/tools/pex88/site/technologies/`)，复用现有后端的新 PDK 只需一份 profile，不用改代码。
+PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文件 (`config/technologies/*.yaml`，站点覆盖放 `/opt/pex88/site/technologies/`)，复用现有后端的新 PDK 只需一份 profile，不用改代码。
 
 ## 1. 能力矩阵
 

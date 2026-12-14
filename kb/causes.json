@@ -1,6 +1,6 @@
 {
-  "version": "3.2.0",
-  "updated": "2026-12-10",
+  "version": "3.2.1",
+  "updated": "2026-12-14",
   "note": "Patterns are Python regular expressions, case-insensitive. Most specific causes first; the matcher prefers more matched patterns.",
   "causes": [
     {
@@ -29,12 +29,14 @@
       "title": "Extraction finished but wrote no netlist",
       "stage": [],
       "any": [
-        "Extraction finished but .* was not produced"
+        "Extraction finished but .* was not produced",
+        "No declared Calibre output for"
       ],
       "cause": "The extractor returned success, but the DSPF the wrapper expected is not in out/.",
       "fix": [
         "Read logs/run.log around the extractor exit and the output name it printed.",
         "Check that the corner and temperature in the name match what the profile expects.",
+        "If Calibre wrote <cell>_CCworst.dspf, declare the suffix under output_suffixes in the technology profile.",
         "Check free space on the output filesystem."
       ],
       "tags": [
@@ -183,13 +185,16 @@
       ],
       "any": [
         "Library .* is not defined in",
-        "is not defined in .*cds\\.lib"
+        "is not defined in .*cds\\.lib",
+        "XSTRM-21.*Failed to open the library",
+        "Failed to open the library '"
       ],
       "cause": "The named library has no DEFINE entry in the cds.lib (or an INCLUDEd file).",
       "fix": [
         "Open cds.lib and confirm a DEFINE <lib> <path> line exists.",
         "Check INCLUDE files are reachable and contain the library.",
-        "Use the exact library name shown in the Library Manager."
+        "Use the exact library name shown in the Library Manager.",
+        "For XSTRM-21, the DEFINE may exist but its path is unreadable by this account."
       ],
       "tags": [
         "cdslib"
@@ -450,8 +455,10 @@
       "id": "power_ground_missing",
       "title": "POWER_GROUND_NETS is empty or unmatched",
       "stage": [
+        "prepare",
         "lvs",
-        "starrc"
+        "starrc",
+        "export"
       ],
       "any": [
         "POWER_NETS not found",
@@ -459,10 +466,10 @@
         "power/ground.*not found",
         "no power.*net"
       ],
-      "cause": "StarRC needs explicit power/ground nets; auto-detection found none or the names do not exist in the netlist.",
+      "cause": "The configured power/ground names do not exist in the netlist; this is checked in prepare before LVS or StarRC.",
       "fix": [
-        "Fill POWER_GROUND_NETS on the page, for example the auto-detected list from the CDL.",
-        "Check the names against in/<cell>.cdl .SUBCKT ports.",
+        "Fill POWER_NETS / POWER_GROUND_NETS on the page from the CDL .SUBCKT ports.",
+        "Check the names against in/<cell>.cdl and any .GLOBAL line.",
         "Rerun after the list is confirmed."
       ],
       "tags": [

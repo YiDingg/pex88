@@ -1,3 +1,7 @@
+# v0.9.10 — 2026.12.14
+
+RC topology: add a Port names toggle (terminal labels keep the :s/:d/:b suffix, hover enlarges the node and highlights its resistors); draw the selected two-terminal path in its own layer above the nodes at 1.8 px.
+
 # v0.9.9 — 2026-12-13
 
 - T12 CALIBREVIEW 现在包含寄生 R/C: `pex88/cellmap.py` 把 iCellmap 的

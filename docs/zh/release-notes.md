@@ -6,6 +6,7 @@
 
 | 版本 | 变更 |
 |---|---|
+| v0.9.10 | RC topology 新增 Port names 开关: terminal 节点常显截断后的层次名并保留 `:s` / `:d` / `:b` 后缀, 悬停节点放大并高亮相邻电阻; Two-terminal 选中路径改到独立图层, 画在节点之上 |
 | v0.9.9 | T12 CalibreView 含提取出的寄生 R/C；v0.9.9 之前生成的视图需要重建 |
 | v0.9.8 | GitHub 图标移到顶栏最右侧 |
 | v0.9.7 | T12 支持 CALIBREVIEW，使用 PDK 自带 iCellmap；顶栏增加 GitHub 仓库链接 |
@@ -30,7 +31,7 @@
 | v0.7.4 | GDS + CDL 文件模式在电源网为空时改为弹窗确认自动检测，与库模式一致 |
 | v0.7.3 | 修复 GF45 任务误入 Calibre 后端；GDS / CDL / Output root 增加 Browse 按钮 |
 | v0.7.2 | 按账号限制工艺可见性 (`access.yaml`)；`pex88 config check` 校验 profile、工具与版本 |
-| v0.7.1 | 22124/22122 主机 profile；工具路径、环境与可选 shell hook 由主机配置提供 |
+| v0.7.1 | pexhost/buildhost 主机 profile；工具路径、环境与可选 shell hook 由主机配置提供 |
 | v0.6.43 | View details 把已删除的 svdb 行标注为 `auto-deleted` |
 | v0.6.42 | Netlist size 在计划预览时就显示降阶 DSPF 大小；View plans 把已生成过视图的 plan 标为绿色 `done` |
 | v0.6.41 | KCC 不变只换 Algorithm 或 Ground net 也会重算计划，手动计划都会写入缓存并在 View plans 中列出 |

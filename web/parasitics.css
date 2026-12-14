@@ -186,8 +186,14 @@ body.paras-open { overflow: hidden; }
 .paras-topo-svg:active { cursor: grabbing; }
 .paras-topo-edge { stroke: #9fb3c2; stroke-width: .8; }
 .paras-topo-path { stroke: var(--red); stroke-width: 1.8; }
+.paras-topo-edge.hl { stroke: var(--navy); stroke-width: 1.6; }
+.paras-topo-path.hl { stroke-width: 2; }
+.paras-topo-paths { pointer-events: none; }
 .paras-topo-node { fill: var(--teal); opacity: .75; }
 .paras-topo-node.terminal { fill: var(--amber); stroke: #7a4e0d; stroke-width: .7; opacity: 1; }
+.paras-topo-node.hover { stroke: var(--navy); stroke-width: 1.2; opacity: 1; }
+.paras-topo-labels { pointer-events: none; }
+.paras-topo-labels.off { display: none; }
 .paras-topo-label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: #f8fbfc; stroke-width: 2px; }
 .paras-topo-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .paras-topo-legend .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-right: 3px; }
