@@ -1,3 +1,7 @@
+# v0.9.11 — 2026.12.14
+
+RC topology: selected two-terminal path drawn at 2.5 px with a solid dot on every node it crosses; endpoints use a larger hollow ring (r 6.3 px, 2.5 px stroke).
+
 # v0.9.10 — 2026.12.14
 
 RC topology: add a Port names toggle (terminal labels keep the :s/:d/:b suffix, hover enlarges the node and highlights its resistors); draw the selected two-terminal path in its own layer above the nodes at 1.8 px.

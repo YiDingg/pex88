@@ -7,6 +7,7 @@ This page highlights changes that alter how users work.
 
 | Version | Change |
 |---|---|
+| v0.9.11 | The selected two-terminal path is drawn at 2.5 px with a solid dot on every node it passes; the two endpoints get a larger hollow ring (6.3 px radius, 2.5 px stroke) |
 | v0.9.10 | RC topology gains a Port names toggle: terminal nodes always show a truncated hierarchical name that keeps the `:s` / `:d` / `:b` suffix, and hovering a node enlarges it and highlights its resistors; the selected two-terminal path is drawn in its own layer above the nodes |
 | v0.9.9 | T12 CalibreView now contains the extracted parasitic R/C; views created before v0.9.9 must be regenerated |
 | v0.9.8 | The GitHub button moves to the far right of the top bar |

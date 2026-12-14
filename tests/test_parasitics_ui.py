@@ -117,7 +117,7 @@ class TopologyPortNames(unittest.TestCase):
     def test_path_layer_is_drawn_above_nodes(self):
         js = self._js()
         self.assertGreater(js.index("paras-topo-paths"), js.index("paras-topo-nodes"))
-        self.assertIn(".paras-topo-path { stroke: var(--red); stroke-width: 1.8; }",
+        self.assertIn(".paras-topo-path { stroke: var(--red); stroke-width: 2.5;",
                       self._css())
 
     def test_hover_highlights_adjacent_resistors(self):
@@ -125,3 +125,12 @@ class TopologyPortNames(unittest.TestCase):
         self.assertIn("bindTopoHover", js)
         self.assertIn('data-node="', js)
         self.assertIn(".paras-topo-edge.hl", self._css())
+
+    def test_selected_path_marks_its_nodes(self):
+        js = self._js()
+        self.assertIn("function pathNodeOrder(", js)
+        self.assertIn('class="paras-topo-dots"', js)
+        self.assertIn("end ? 6.3 : 4.5", js)
+        css = self._css()
+        self.assertIn(".paras-topo-dot { fill: var(--red); }", css)
+        self.assertIn(".paras-topo-dot.end { fill: none; stroke: var(--red); stroke-width: 2.5; }", css)

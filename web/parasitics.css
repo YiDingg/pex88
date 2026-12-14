@@ -185,10 +185,12 @@ body.paras-open { overflow: hidden; }
 .paras-topo-svg { width: 100%; height: auto; display: block; background: #f8fbfc; border-radius: 6px; cursor: grab; }
 .paras-topo-svg:active { cursor: grabbing; }
 .paras-topo-edge { stroke: #9fb3c2; stroke-width: .8; }
-.paras-topo-path { stroke: var(--red); stroke-width: 1.8; }
+.paras-topo-path { stroke: var(--red); stroke-width: 2.5; stroke-linecap: round; }
+.paras-topo-dot { fill: var(--red); }
+.paras-topo-dot.end { fill: none; stroke: var(--red); stroke-width: 2.5; }
 .paras-topo-edge.hl { stroke: var(--navy); stroke-width: 1.6; }
-.paras-topo-path.hl { stroke-width: 2; }
-.paras-topo-paths { pointer-events: none; }
+.paras-topo-path.hl { stroke-width: 2.8; }
+.paras-topo-paths, .paras-topo-dots { pointer-events: none; }
 .paras-topo-node { fill: var(--teal); opacity: .75; }
 .paras-topo-node.terminal { fill: var(--amber); stroke: #7a4e0d; stroke-width: .7; opacity: 1; }
 .paras-topo-node.hover { stroke: var(--navy); stroke-width: 1.2; opacity: 1; }

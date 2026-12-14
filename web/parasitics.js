@@ -34,6 +34,29 @@
     return text.length > max ? text.slice(0, max - 1) + "…" : text;
   }
 
+  /* Order the nodes of a two-terminal path so the first and the last entry are
+   * its endpoints: d.path.edges is a set of resistors, not necessarily a chain. */
+  function pathNodeOrder(edges, start) {
+    const adj = {};
+    edges.forEach((e) => {
+      (adj[e[0]] = adj[e[0]] || []).push(e[1]);
+      (adj[e[1]] = adj[e[1]] || []).push(e[0]);
+    });
+    const names = Object.keys(adj);
+    if (!names.length) return [];
+    const first = (start && adj[start]) ? start
+      : (names.filter((n) => adj[n].length === 1)[0] || names[0]);
+    const seen = {};
+    seen[first] = true;
+    const order = [first];
+    let cur = first, next = null;
+    do {
+      next = (adj[cur] || []).filter((n) => !seen[n])[0];
+      if (next) { seen[next] = true; order.push(next); cur = next; }
+    } while (next);
+    return order;
+  }
+
   /* Terminal label: keep the trailing pin suffix (":s", ":d", ":b") and the
    * last part of the hierarchy, dropping the head with a leading ellipsis. */
   function portLabel(name, max) {
@@ -709,6 +732,20 @@
           esc(portLabel(n.name, 22)) + '</text>';
       }
     });
+    /* Dots mark every node the selected path runs through: solid on the inner
+     * nodes, a larger hollow ring on the two endpoints. */
+    let dotOut = "";
+    if (d.path && d.path.edges && d.path.edges.length) {
+      const order = pathNodeOrder(d.path.edges, state.termA);
+      order.forEach((name, i) => {
+        const n = nodeMap[name];
+        if (!n || !isFinite(n.x) || !isFinite(n.y)) return;
+        const end = i === 0 || i === order.length - 1;
+        dotOut += '<circle cx="' + px(n.x).toFixed(1) + '" cy="' + py(n.y).toFixed(1) +
+          '" r="' + (end ? 6.3 : 4.5) + '" class="paras-topo-dot' +
+          (end ? " end" : "") + '"></circle>';
+      });
+    }
     /* Path edges go into their own layer after the nodes so a shorted node
      * cannot hide the highlighted R path; labels stay above both. */
     const svg = '<svg class="paras-topo-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img">' +
@@ -716,6 +753,7 @@
       '<g class="paras-topo-edges">' + edgeOut + '</g>' +
       '<g class="paras-topo-nodes">' + nodeOut + '</g>' +
       '<g class="paras-topo-paths">' + pathOut + '</g>' +
+      '<g class="paras-topo-dots">' + dotOut + '</g>' +
       '<g class="paras-topo-labels' + (state.portNamesOn ? "" : " off") + '">' +
       labelOut + '</g>' +
       '</g></svg>';
