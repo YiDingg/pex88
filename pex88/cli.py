@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__, kb, preflight, profile, temperature
-from .cdl import detect_power_nets, parse_subckt
+from .cdl import detect_power_info, detect_power_nets, parse_subckt
 from .config import (LVS_VC_MODES, TOOL_ROOT, default_out_root, ensure_token,
                      installed_version, load_config, lvs_settings, menu_root,
                      read_token, save_lvs_settings, token_path, user_home,
@@ -35,6 +35,26 @@ def _print(data, as_json):
         print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
+def _job_warnings(job):
+    """Warnings stored on the job itself or in its parsed outputs."""
+    warns = list(job.get("warnings") or [])
+    for item in (job.get("outputs") or {}).get("warnings") or []:
+        if item not in warns:
+            warns.append(item)
+    return warns
+
+
+def _emit_warnings(warnings):
+    for line in warnings or []:
+        print("WARNING: " + line, file=sys.stderr)
+
+
+def _emit_error(job):
+    err = (job or {}).get("error")
+    if err:
+        print("ERROR: " + str(err).strip().splitlines()[0], file=sys.stderr)
+
+
 def _job_summary(job):
     return {
         "id": job.get("id"),
@@ -50,6 +70,9 @@ def _job_summary(job):
         "auto_plan_done": job.get("auto_plan_done"),
         "auto_plan_total": job.get("auto_plan_total"),
         "auto_plan_error": job.get("auto_plan_error"),
+        "warnings": _job_warnings(job),
+        "xcell_hits": job.get("xcell_hits") or (job.get("outputs") or {}).get("xcell_hits"),
+        "extraction_mode": (job.get("outputs") or {}).get("extraction_mode"),
     }
 
 
@@ -71,6 +94,32 @@ def _submit_to_service(spec, cfg):
         headers={"Content-Type": "application/json", "X-PEX88-Token": token})
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def _preflight_warnings(spec, cfg, tech):
+    """Warnings the CLI can raise before a job is queued (CDL already known)."""
+    warns = []
+    cdl = spec.get("cdl")
+    if not cdl or not Path(cdl).is_file():
+        return warns
+    if spec.get("level") != "gate" and tech["id"] in ("t28", "t12"):
+        from .backends.calibre import xcell_hits_for
+        hits = xcell_hits_for(tech, cdl)
+        if hits:
+            summary = ", ".join("%s x%d" % (k, v) for k, v in sorted(hits.items()))
+            if spec.get("xcell_ack") != "continue":
+                raise SystemExit(
+                    "transistor-level extraction keeps xcell-listed devices as compact "
+                    "models while their layout is extracted again (%s); use --level gate "
+                    "or --force to accept the bias" % summary)
+            warns.append("transistor-level extraction keeps xcell-listed devices as "
+                         "compact models while their layout is extracted again: " + summary)
+    if not (spec.get("power_nets") or "").strip():
+        sub = parse_subckt(Path(cdl), spec.get("cell") or "")
+        if sub and not detect_power_info(sub["pins"], cfg)["nets"]:
+            warns.append("no power/ground nets detected; POWER_NETS is empty and "
+                         "the prepare stage may fail")
+    return warns
 
 
 def cmd_run(args, cfg):
@@ -134,6 +183,9 @@ def cmd_run(args, cfg):
         errors = preflight.check(spec, cfg)
         if errors:
             raise SystemExit("Preflight: " + "; ".join(errors))
+    if getattr(args, "strict", False) and not args.wait:
+        raise SystemExit("--strict needs --wait; a background job cannot report warnings")
+    _emit_warnings(_preflight_warnings(spec, cfg, tech))
 
     if not args.wait:
         # A short-lived CLI process cannot keep worker threads alive: submit to
@@ -155,7 +207,9 @@ def cmd_run(args, cfg):
         raise SystemExit(str(e))
     res, timed_out = _wait_for_extraction(mgr, job["id"], args.timeout)
     if timed_out:
-        _print(_job_summary(res or job), args.json)
+        summary = _job_summary(res or job)
+        _emit_warnings(summary["warnings"])
+        _print(summary, args.json)
         return 1
     if spec.get("auto_schrc_plan") and res:
         if res.get("status") == "done":
@@ -166,7 +220,14 @@ def cmd_run(args, cfg):
             mgr.update(job["id"], auto_plan_state="skipped",
                        auto_plan_error="extraction did not finish")
             res = mgr.get(job["id"]) or res
-    _print(_job_summary(res or job), args.json)
+    summary = _job_summary(res or job)
+    _emit_warnings(summary["warnings"])
+    _emit_error(res or job)
+    _print(summary, args.json)
+    if res and res.get("status") == "done" and getattr(args, "strict", False)             and summary["warnings"]:
+        print("STRICT: %d warning(s); treated as failure" % len(summary["warnings"]),
+              file=sys.stderr)
+        return 2
     return 0 if res and res.get("status") == "done" else 1
 
 
@@ -250,30 +311,54 @@ def cmd_batch(args, cfg):
         _print({"jobs": len(rows), "matrix": rows}, args.json)
         return 0
 
+    if args.strict and not args.wait:
+        raise SystemExit("--strict needs --wait; a background matrix cannot report warnings")
     rows, failures = [], []
+    mgr = JobManager(cfg, start_workers=True) if args.wait else None
     for item in matrix:
         spec = dict(base, cell=item["cell"], corner=item["corner"],
                     format=item["format"], level=item["level"])
         try:
-            job = _submit_to_service(spec, cfg)
+            if mgr is None:
+                job = _submit_to_service(spec, cfg)
+                rows.append(dict(item, job=job.get("id"), status=job.get("status"),
+                                 warnings=[], error=""))
+                continue
+            job = mgr.new_job(spec)
+            res, timed_out = _wait_for_extraction(mgr, job["id"], args.timeout)
+            res = res or job
+            rows.append(dict(item, job=job.get("id"), status=res.get("status"),
+                             warnings=_job_warnings(res),
+                             error="timed out" if timed_out else (res.get("error") or "")))
         except Exception as exc:
             failures.append(dict(item, error=str(exc)))
-            continue
-        rows.append(dict(item, job=job.get("id"), status=job.get("status")))
 
     if args.json:
         _print({"submitted": rows, "failed": failures}, True)
     else:
-        print("%-34s %-10s %-11s %-10s %s" % ("CELL", "CORNER", "FORMAT", "LEVEL", "JOB"))
+        print("%-30s %-9s %-9s %-6s %-9s %-4s %s" % (
+            "CELL", "CORNER", "FORMAT", "LEVEL", "STATUS", "WARN", "JOB"))
         for row in rows:
-            print("%-34s %-10s %-11s %-10s %s" % (
-                row["cell"], row["corner"], row["format"], row["level"], row["job"]))
+            print("%-30s %-9s %-9s %-6s %-9s %-4d %s" % (
+                row["cell"], row["corner"], row["format"], row["level"],
+                row["status"] or "", len(row.get("warnings") or []), row["job"]))
+            _emit_warnings(row.get("warnings"))
+            if row.get("error"):
+                print("ERROR: %s %s %s %s: %s" % (
+                    row["cell"], row["corner"], row["format"], row["level"], row["error"]),
+                    file=sys.stderr)
         for row in failures:
             print("FAILED  %s %s %s %s: %s" % (
                 row["cell"], row["corner"], row["format"], row["level"], row["error"]))
-        print("\n%d job(s) submitted, %d failed. Watch them with `pex88 list`."
-              % (len(rows), len(failures)))
-    return 0 if not failures else 1
+        print("")
+        print("%d job(s) submitted, %d failed." % (len(rows), len(failures)))
+    warned = [row for row in rows if row.get("warnings")]
+    bad = [row for row in rows if row.get("status") != "done"] + failures
+    if args.strict and warned:
+        print("STRICT: %d job(s) finished with warnings; treated as failure"
+              % len(warned), file=sys.stderr)
+        return 2
+    return 0 if not (failures or bad) else 1
 
 
 def cmd_prepare(args, cfg):
@@ -368,7 +453,9 @@ def cmd_status(args, cfg):
         if not job:
             print("Job not found: %s" % args.job_id, file=sys.stderr)
             return 2
-        _print(_job_summary(job), args.json)
+        summary = _job_summary(job)
+        _emit_warnings(summary["warnings"])
+        _print(summary, args.json)
         return 0
     status = _service_status(cfg)
     _print(status, True)
@@ -432,6 +519,7 @@ def cmd_schematic(args, cfg):
                                 processes=getattr(args, "processes", 0),
                                 process_cap=cfg.get("plan_processes"),
                                 **algo_kwargs(args))
+    _emit_warnings(getattr(plan, "warnings", None))
     result = reduction_schematic.create_schematic(
         job, plan, cfg, view_name=args.view_name, lib=args.lib,
         cell=args.cell, cdslib=args.cdslib)
@@ -599,9 +687,11 @@ def cmd_reduce(args, cfg):
         "csv": str(out / "reduction.csv"),
         "mapping": str(out / "mapping.csv"),
     }
+    warns = list(data.get("warnings") or [])
+    _emit_warnings(warns)
     if args.json:
         _print(data, True)
-        return 0
+        return 2 if (args.strict and warns) else 0
     totals = data["totals"]
     print("%s  %s  reduced %d/%d nets  R=%d  CC=%d  max_R_err=%.1f%%" % (
         plan.job_id, plan.design, totals["nets_reduced"],
@@ -611,6 +701,9 @@ def cmd_reduce(args, cfg):
     print("plan:         %s" % (out / "reduction.json"))
     if plan.skipped:
         print("skipped:      %d nets (see reduction.json)" % len(plan.skipped))
+    if args.strict and warns:
+        print("STRICT: %d warning(s); treated as failure" % len(warns), file=sys.stderr)
+        return 2
     return 0
 
 
@@ -1132,6 +1225,8 @@ def build_parser():
                    help="After a DSPF job finishes, build the default RC plan "
                         "(auto / keep RC / K=3 / 600 nodes / 25%%) in the background")
     r.add_argument("--wait", action="store_true", help="Wait until the job finishes")
+    r.add_argument("--strict", action="store_true",
+                   help="With --wait: exit 2 when the job finishes with warnings")
     r.add_argument("--timeout", type=int, default=None)
     r.add_argument("--json", action="store_true")
     r.set_defaults(func=cmd_run)
@@ -1163,6 +1258,12 @@ def build_parser():
     b.add_argument("--limit", type=int, default=64,
                    help="Refuse a matrix larger than this")
     b.add_argument("--dry-run", action="store_true", help="Print the matrix, submit nothing")
+    b.add_argument("--wait", action="store_true",
+                   help="Run the matrix in this process and wait for every job")
+    b.add_argument("--strict", action="store_true",
+                   help="With --wait: treat any warning as a failure")
+    b.add_argument("--timeout", type=int, default=None,
+                   help="Per-job timeout for --wait")
     b.add_argument("--json", action="store_true")
     b.set_defaults(func=cmd_batch)
 
@@ -1215,6 +1316,8 @@ def build_parser():
     rd.add_argument("--ground-mode", default="rc", choices=reduction_core.GROUND_MODES,
                     help="Ground net handling: rc / rc_sparse / ideal (default rc)")
     rd.add_argument("--nets", help="Comma-separated net names; default all")
+    rd.add_argument("--strict", action="store_true",
+                    help="Exit 2 when the plan reports warnings")
     rd.add_argument("--out-dir", help="Artifact directory (default <task_dir>/reduction)")
     rd.add_argument("--json", action="store_true")
     rd.set_defaults(func=cmd_reduce)

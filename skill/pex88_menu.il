@@ -15,8 +15,8 @@
               (strcat (or (getShellEnvVar "HOME") "") "/.pex88"))
           "/run"))
 (setq pex88LogFile (strcat pex88StateDir "/../logs/launch.log"))
-(setq pex88Version "0.9.11")
-(setq pex88Release "2026.12.14")
+(setq pex88Version "0.9.12")
+(setq pex88Release "2026.12.17")
 
 (procedure (pex88Status msg)
   (printf "%s\n" msg)

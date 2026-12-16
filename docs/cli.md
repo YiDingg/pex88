@@ -69,6 +69,7 @@ pex88 run --technology t28 --cell INV_X2 \
 | `--lvs-filter` | Opt-in LVS FILTER line, for example `egncap OPEN` |
 | `--xcell` / `--hcell` | Extra black-box lists, merged with the PDK list (gate level) |
 | `--force` | Continue a T28/T12 transistor job despite xcell-listed devices |
+| `--strict` | With `--wait`: exit 2 when the job finishes with warnings |
 | `--auto-schrc-plan` | Build the default RC plan after a DSPF job |
 
 ### Extraction level
@@ -79,8 +80,14 @@ which belongs to LVS.
 
 A T28/T12 transistor-level job that contains xcell-listed devices keeps the
 compact model and extracts the same metal again, so capacitance is roughly
-doubled. The Web UI asks before such a job starts; scripts can pass `--force`,
-and the choice is recorded in `outputs.xcell_ack`.
+doubled. The Web UI asks before such a job starts.
+
+On the command line the job is refused with an error that lists the matched
+devices (`cfmom_2t x2`); pass `--force` (or `--level gate`) to accept the bias.
+With `--force` the same text is printed to stderr as `WARNING:` and the run
+continues. Every triggered check is also copied into the job record
+(`warnings`, `xcell_hits`, `xcell_ack`) and repeated in the `run --wait` JSON
+summary. `--strict` turns a finished-with-warnings job into exit code 2.
 | `--wait` / `--timeout` | Run extraction locally. At the timeout, request cancellation and wait for cleanup. The timeout applies to extraction only. |
 
 ## 4. `batch`
@@ -94,6 +101,9 @@ and the choice is recorded in `outputs.xcell_ack`.
 | `--corners` / `--formats` / `--levels` | Comma-separated lists; defaults from the technology |
 | `--limit` | Refuse a matrix larger than this (default 64) |
 | `--dry-run` | Print the matrix and submit nothing |
+| `--wait` | Run the matrix in this process and wait for every job |
+| `--strict` | With `--wait`: treat any warning as a failure |
+| `--timeout` | Per-job timeout for `--wait` |
 | `--auto-schrc-plan` | Build a default plan for every DSPF job |
 
 ## 5. Inspecting jobs

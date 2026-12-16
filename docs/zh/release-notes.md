@@ -6,6 +6,7 @@
 
 | 版本 | 变更 |
 |---|---|
+| v0.9.12 | CLI 把 warning 打到 stderr 并写进任务摘要 (`warnings` / `xcell_hits` / `extraction_mode`)；`batch --wait` 汇总每个任务的状态与 warning；`reduce` 打印降阶 warning；`--strict` 把 warning 变成退出码 2 |
 | v0.9.11 | Two-terminal 选中路径改为 2.5 px, 经过的每个节点画实心红点; 两端用更大的空心圈 (半径 6.3 px, 圈线 2.5 px) |
 | v0.9.10 | RC topology 新增 Port names 开关: terminal 节点常显截断后的层次名并保留 `:s` / `:d` / `:b` 后缀, 悬停节点放大并高亮相邻电阻; Two-terminal 选中路径改到独立图层, 画在节点之上 |
 | v0.9.9 | T12 CalibreView 含提取出的寄生 R/C；v0.9.9 之前生成的视图需要重建 |

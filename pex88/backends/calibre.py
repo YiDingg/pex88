@@ -660,6 +660,10 @@ def run(job, cfg, update, tech_id):
                 log.warn(msg)
                 _log(task, "WARNING: " + msg)
                 warnings.append(msg)
+        if xcell_hits:
+            update(xcell_hits=xcell_hits, xcell_ack="continue" if acknowledged else "")
+        if warnings:
+            update(warnings=list(warnings))
         _stage_tsmc(task, tech, cell, fmt, level, family, temp, corner, lvs,
                     xcell=xcell, hcell=hcell)
         extraction_mode = _run_tsmc(task, cfg, update, family, threads, fmt, level, hcell=hcell)
@@ -686,8 +690,11 @@ def run(job, cfg, update, tech_id):
         outputs["xcell_ack"] = "continue" if acknowledged else ""
     if (isinstance(extraction_mode, str) and extraction_mode
             and re.search(r"TRANSISTOR", extraction_mode, re.I) and level == "gate"):
-        _log(task, "WARNING: gate level requested but Calibre reported %s" % extraction_mode)
+        msg = "gate level requested but Calibre reported %s" % extraction_mode
+        _log(task, "WARNING: " + msg)
+        warnings.append(msg)
+        outputs["warnings"] = warnings
     update(stage_status="done", stage_finished=now_iso(), progress=100,
-           outputs=outputs)
+           outputs=outputs, warnings=list(warnings))
     _log(task, "Extraction complete: %s (%d bytes, %s/%s)" %
          (output, output.stat().st_size, fmt, level))

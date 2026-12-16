@@ -221,7 +221,9 @@ def run_gf45(job, cfg, update):
                              ",suspect" if c["suspect"] else "")
             for c in info["candidates"]))
     if not power:
-        _log(task, "WARNING: no power/ground nets detected; POWER_NETS is empty")
+        msg = "no power/ground nets detected; POWER_NETS is empty"
+        _log(task, "WARNING: " + msg)
+        update(warnings=[msg])
     _log(task, "CDL top: %s; %d pins; POWER_NETS: %s" % (sub["name"], len(pins), " ".join(power)))
     update(pins=pins, power_nets=power, cdl_subckt=sub["name"])
     _write_env_sh(task, cfg)

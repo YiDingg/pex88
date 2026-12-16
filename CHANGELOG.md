@@ -1,3 +1,7 @@
+# v0.9.12 — 2026.12.17
+
+CLI warnings: print to stderr and the job summary (warnings/xcell_hits/extraction_mode); xcell preflight at submit; gate/TRANSISTOR mismatch recorded; empty POWER_NETS warned; batch --wait summary; reduce warnings; --strict exits 2.
+
 # v0.9.11 — 2026.12.14
 
 RC topology: selected two-terminal path drawn at 2.5 px with a solid dot on every node it crosses; endpoints use a larger hollow ring (r 6.3 px, 2.5 px stroke).
