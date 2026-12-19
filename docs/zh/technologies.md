@@ -11,7 +11,8 @@ PEX88 封装四个后端。下表描述随包默认值；工艺已是数据文�
 | T12 (tsmcN12) | Calibre xACT | DSPF、SPECTRE、CALIBREVIEW | transistor、gate | typical、cbest、cworst、rcbest、rcworst | 16 |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF、SPECTRE、CALIBREVIEW | transistor | nominal、FuncCmax、FuncCmin、FuncRCmax、FuncRCmin | 8 |
 
-四者默认 27 °C，均接受 `--temp`。
+默认 level: T28 与 T12 为 **gate** (xcell 清单里的器件保持黑盒；`--level transistor`
+仍可做完整晶体管级抽取)；GF45 与 GF22 只有一级 `transistor`。四者默认 27 °C，均接受 `--temp`。
 
 ## 2. 阶段
 
@@ -43,6 +44,9 @@ GF45 的 StarRC 输出用 `.spf`；查看器同时接受 DSPF 与 SPF。
 - **GF45 只支持 DSPF**，没有 Calibre LVS/PHDB 阶段，走 StarRC。
 - **T28 只有一个角点** (`nominal`)；T12 非 typical 角点的 tech 文件在 `<corner>/Tech/<corner>/`，Calibre 可能写 `_CCbest` / `_CCworst` 后缀，PEX88 会改名为 `<cell>.<ext>`。
 - **温度**改变 deck 的提取温度，不是仿真温度。
+- **不排除电源网、节点名取源名**: 派生的 T12/T28/GF22 deck 会注释掉
+  `PEX EXTRACT EXCLUDE` (电源网照常提取，保留电源上的去耦与 MOM 寄生)，并以
+  `PEX NETLIST ... SOURCENAMES` 写出，网表节点名跟随 CDL/源名；PDK 原文件不改。
 
 ## 5. 后端风味与 deck 模板
 

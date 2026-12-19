@@ -14,7 +14,9 @@ existing backend needs a profile, not code.
 | T12 (tsmcN12) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW | transistor, gate | typical, cbest, cworst, rcbest, rcworst | 16 |
 | GF22 (cmos22fdsoi) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW | transistor | nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin | 8 |
 
-All four default to 27 °C and accept `--temp`.
+Default level: T28 and T12 use **gate** (xcell-listed devices stay black boxes;
+`--level transistor` keeps the full transistor-level extraction); GF45 and GF22
+have a single level, `transistor`. All four default to 27 °C and accept `--temp`.
 
 ## 2. Stages
 
@@ -50,6 +52,11 @@ GF45 uses `.spf` for its StarRC output; the viewer accepts both DSPF and SPF.
   `_CCworst` suffix, which PEX88 renames to `<cell>.<ext>`.
 - **Temperature** changes the deck's extraction temperature; it is not a
   simulation temperature.
+- **No power-net exclusion and source net names**: derived T12/T28/GF22 decks
+  comment out `PEX EXTRACT EXCLUDE` (power nets are extracted like any other
+  net, so decoupling/MOM parasitics on supply nets are kept) and write
+  `PEX NETLIST ... SOURCENAMES`, so netlist node names follow the CDL/source
+  names. The PDK files themselves are never edited.
 
 ## 5. Backend flavor and deck templates
 

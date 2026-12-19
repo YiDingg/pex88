@@ -35,6 +35,11 @@ def cfg():
     return value
 
 
+EXCLUDE_DECK = DECK.replace(
+    'PEX NETLIST "net.dist"',
+    'PEX EXTRACT EXCLUDE "VDD" "AVDD" "VD33"\nPEX NETLIST "net.dist"')
+
+
 class DeckPatch(unittest.TestCase):
     def test_formats_and_inputs(self):
         for fmt, keyword, ext in (("dspf", "DSPF", "dspf"),
@@ -57,6 +62,23 @@ class DeckPatch(unittest.TestCase):
         text = _patch_tsmc_deck(DECK.replace("LVS RECOGNIZE GATES              NONE", ""),
                                 "Top", "dspf", "gate")
         self.assertNotIn("RECOGNIZE GATES", text)
+
+    def test_source_names_and_no_power_exclude(self):
+        text = _patch_tsmc_deck(EXCLUDE_DECK, "Top", "dspf", "transistor")
+        self.assertIn('PEX NETLIST "out/Top.dspf" DSPF SOURCENAMES GROUND VSS LOCATION RCNAMED', text)
+        self.assertNotIn("LAYOUTNAMES", text)
+        self.assertIn('//PEX EXTRACT EXCLUDE "VDD" "AVDD" "VD33"', text)
+        self.assertNotIn("\nPEX EXTRACT EXCLUDE", text)
+
+    def test_gf22_source_names_and_no_power_exclude(self):
+        template = ('PEX EXTRACT EXCLUDE "VDD" "VSS"\n'
+                    'PEX EXTRACT TEMPERATURE 25\n'
+                    'PEX NETLIST "x.spf" DSPF LAYOUTNAMES RCNAMED LOCATION\n'
+                    '<layout.gds> <topcell> <source.cdl> <beol_stack> <corner>\n')
+        text = _gf22_deck(template, "Top", "stack", "nominal", "dspf", 27)
+        self.assertIn('SOURCENAMES RCNAMED LOCATION', text)
+        self.assertNotIn("LAYOUTNAMES", text)
+        self.assertIn('//PEX EXTRACT EXCLUDE "VDD" "VSS"', text)
 
     def test_missing_output_line_fails_loudly(self):
         with self.assertRaisesRegex(ToolError, "PEX NETLIST"):

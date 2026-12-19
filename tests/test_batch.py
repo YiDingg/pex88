@@ -21,7 +21,10 @@ class Matrix(unittest.TestCase):
         matrix = expand(tech("t12"), ["INV", "NAND2"])
         self.assertEqual(len(matrix), 2)
         self.assertEqual(matrix[0], {"cell": "INV", "corner": "typical",
-                                     "format": "dspf", "level": "transistor"})
+                                     "format": "dspf", "level": "gate"})
+        self.assertEqual(expand(tech("t28"), ["INV"])[0]["level"], "gate")
+        self.assertEqual(expand(tech("gf22"), ["bgr"])[0]["level"], "transistor")
+        self.assertEqual(expand(tech("gf45"), ["INV"])[0]["level"], "transistor")
 
     def test_full_sweep(self):
         matrix = expand(tech("t12"), ["INV"], "typical,cworst",

@@ -70,7 +70,8 @@ pex88 run --technology t28 --cell INV_X2 \
 ### 提取级别
 
 `--level gate` 是提取设置：xcell 清单里的器件保持黑盒，格式步加 `-g`；
-它不再改 `LVS RECOGNIZE GATES`，那条属于 LVS。
+它不再改 `LVS RECOGNIZE GATES`，那条属于 LVS。T28 与 T12 默认 `gate`，需要完整晶体管级网表时加
+`--level transistor`；GF45 与 GF22 只有 `transistor`。
 
 T28/T12 晶体管级任务若含 xcell 器件，紧凑模型与同一块金属会被各抽一次，
 电容约翻倍。Web 提交前会弹窗询问。

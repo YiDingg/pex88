@@ -1,3 +1,7 @@
+# v0.9.13 — 2026.12.19
+
+T28/T12 default level gate; derived T12/T28/GF22 decks comment out PEX EXTRACT EXCLUDE (power nets extracted) and use SOURCENAMES.
+
 # v0.9.12 — 2026.12.17
 
 CLI warnings: print to stderr and the job summary (warnings/xcell_hits/extraction_mode); xcell preflight at submit; gate/TRANSISTOR mismatch recorded; empty POWER_NETS warned; batch --wait summary; reduce warnings; --strict exits 2.

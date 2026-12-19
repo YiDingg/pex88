@@ -246,12 +246,17 @@ def _patch_tsmc_deck(text, cell, fmt, level):
     text = _sub_once(text, r'^[ \t]*LVS REPORT[ \t]+"lvs\.rep"[ \t]*$',
                      'LVS REPORT "lvs/lvs.report"', "LVS REPORT")
     keyword, ext = _netlist_format(fmt)
-    line = 'PEX NETLIST "out/%s.%s" %s LAYOUTNAMES GROUND VSS LOCATION RCNAMED' % (cell, ext, keyword)
+    line = 'PEX NETLIST "out/%s.%s" %s SOURCENAMES GROUND VSS LOCATION RCNAMED' % (cell, ext, keyword)
     text, count = re.subn(r'^[ \t]*PEX NETLIST[ \t]+"net\.dist"[ \t]+(?:HSPICE|DSPF|SPECTRE|CALIBREVIEW)[^\n]*$',
                           line, text, count=1, flags=re.M)
     if count != 1:
         raise ToolError("Deck changed: expected one active PEX NETLIST output")
+    # Every remaining active PEX NETLIST line (net.simple) also wants source names.
+    text = re.sub(r'^([ \t]*PEX NETLIST[^\n]*?)\bLAYOUTNAMES\b',
+                  lambda m: m.group(1) + "SOURCENAMES", text, flags=re.M)
     text = re.sub(r'^([ \t]*PEX NETLIST SIMPLE\b)', r'//\1', text, flags=re.M)
+    # Do not exclude power nets: let decoupling/MOM parasitics on supply nets extract.
+    text = re.sub(r'^([ \t]*PEX EXTRACT EXCLUDE\b[^\n]*)$', r'//\1', text, flags=re.M)
     # level is handled at extraction time (xcell/hcell black-boxing, -g on -fmt);
     # LVS RECOGNIZE GATES belongs to LVS comparison and must stay untouched.
     return text
@@ -432,10 +437,12 @@ def _gf22_deck(template, cell, stack_dir, corner, fmt, temp=27):
             raise ToolError("Missing %s in GF22 official template" % key)
         text = text.replace(key, value)
     text, count = re.subn(r'^([ \t]*PEX NETLIST[ \t]+)"[^"]+"[ \t]+DSPF[^\n]*$',
-                          r'\1"%s.%s" %s LAYOUTNAMES RCNAMED LOCATION' % (cell, ext, keyword),
+                          r'\1"%s.%s" %s SOURCENAMES RCNAMED LOCATION' % (cell, ext, keyword),
                           text, count=1, flags=re.M)
     if count != 1:
         raise ToolError("GF22 template has no active PEX NETLIST DSPF line")
+    # Do not exclude power nets: let decoupling/MOM parasitics on supply nets extract.
+    text = re.sub(r'^([ \t]*PEX EXTRACT EXCLUDE\b[^\n]*)$', r'//\1', text, flags=re.M)
     text, count = re.subn(r'^[ \t]*PEX EXTRACT TEMPERATURE\b[^\n]*',
                           lambda _: 'PEX EXTRACT TEMPERATURE %d' % temp, text, flags=re.M)
     if count != 1:

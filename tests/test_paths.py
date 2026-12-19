@@ -60,6 +60,17 @@ class UniformLayout(unittest.TestCase):
             self.assertTrue((task / sub).is_dir(), sub)
         self.assertTrue(paths.is_v2(task))
 
+    def test_default_level_is_gate_for_t28_and_t12(self):
+        from pex88 import config as cfgmod, technologies
+        cfg = cfgmod.load_config()
+        expected = {"gf45": "transistor", "gf22": "transistor",
+                    "t28": "gate", "t12": "gate"}
+        for tid, want in expected.items():
+            tech = technologies.technology(cfg, tid)
+            self.assertEqual(tech["default_level"], want, tid)
+            ids = [item["id"] for item in tech["levels"]]
+            self.assertIn(want, ids, tid)
+
     def test_capabilities_are_data_not_technology_branches(self):
         from pex88 import technologies
         gf45 = technologies.builtin_capabilities("gf45")

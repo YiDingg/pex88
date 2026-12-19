@@ -23,7 +23,7 @@ default_format: dspf
 levels:
   - {id: transistor, label: Transistor}
   - {id: gate, label: Gate}
-default_level: transistor
+default_level: gate
 show_power_nets: true
 show_temperature: true
 default_threads: 16

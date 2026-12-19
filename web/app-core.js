@@ -241,8 +241,13 @@ function applyTechnology() {
   if (savedForm.format && (tech.formats || []).some((item) => item.id === savedForm.format)) {
     $("format").value = savedForm.format;
   }
-  if (savedForm.level && (tech.levels || []).some((item) => item.id === savedForm.level)) {
-    $("level").value = savedForm.level;
+  /* Form memory is per technology. Releases before v0.9.13 saved the implicit
+   * default ("transistor") for T28/T12, so that stale value must not hide the
+   * new "gate" default; any other saved level still wins. */
+  const savedLevel = savedForm.level;
+  const staleDefault = savedLevel === "transistor" && tech.default_level === "gate";
+  if (savedLevel && !staleDefault && (tech.levels || []).some((item) => item.id === savedLevel)) {
+    $("level").value = savedLevel;
   }
   if (savedForm.threads) $("threads").value = savedForm.threads;
   if (savedForm.cell) $("cell").value = savedForm.cell;

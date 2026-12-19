@@ -76,7 +76,8 @@ pex88 run --technology t28 --cell INV_X2 \
 
 `--level gate` is an extraction setting: xcell-listed devices stay black boxes
 and `-g` is passed to the format step. It does not edit `LVS RECOGNIZE GATES`,
-which belongs to LVS.
+which belongs to LVS. T28 and T12 default to `gate`; pass `--level transistor`
+for a full transistor-level netlist. GF45 and GF22 have only `transistor`.
 
 A T28/T12 transistor-level job that contains xcell-listed devices keeps the
 compact model and extracts the same metal again, so capacitance is roughly
