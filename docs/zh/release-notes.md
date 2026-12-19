@@ -6,6 +6,7 @@
 
 | 版本 | 变更 |
 |---|---|
+| v0.9.14 | GF22 能力标记 `has_level` 改为 `false` (仅支持晶体管级提取，行为不变) |
 | v0.9.13 | T28 与 T12 的默认提取级别改为 `gate` (`--level transistor` 仍可用)；GF45 与 GF22 保持 `transistor`；派生 T12/T28/GF22 deck 不再 `PEX EXTRACT EXCLUDE` 电源网，网表节点名改用 `SOURCENAMES` |
 | v0.9.12 | CLI 把 warning 打到 stderr 并写进任务摘要 (`warnings` / `xcell_hits` / `extraction_mode`)；`batch --wait` 汇总每个任务的状态与 warning；`reduce` 打印降阶 warning；`--strict` 把 warning 变成退出码 2 |
 | v0.9.11 | Two-terminal 选中路径改为 2.5 px, 经过的每个节点画实心红点; 两端用更大的空心圈 (半径 6.3 px, 圈线 2.5 px) |

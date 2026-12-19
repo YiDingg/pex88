@@ -81,6 +81,7 @@ class UniformLayout(unittest.TestCase):
         self.assertTrue(gf45["starrc_outputs"])
         self.assertIsNone(t28["netlist_ext"])
         self.assertTrue(t28["has_level"])
+        self.assertFalse(technologies.builtin_capabilities("gf22")["has_level"])
         self.assertTrue(t28["clean_svdb"])
         self.assertFalse(t28["starrc_outputs"])
 

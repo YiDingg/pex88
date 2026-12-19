@@ -10,7 +10,7 @@ pdk: gf22
 enabled: true
 capabilities:
   netlist_ext: null
-  has_level: true
+  has_level: false
   clean_svdb: true
   starrc_outputs: false
 corners: [nominal, FuncCmax, FuncCmin, FuncRCmax, FuncRCmin]

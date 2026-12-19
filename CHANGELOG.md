@@ -1,3 +1,7 @@
+# v0.9.14 — 2026.12.20
+
+GF22 capability flag has_level set to false (transistor-only; default_level stays transistor)
+
 # v0.9.13 — 2026.12.19
 
 T28/T12 default level gate; derived T12/T28/GF22 decks comment out PEX EXTRACT EXCLUDE (power nets extracted) and use SOURCENAMES.
