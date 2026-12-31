@@ -29,17 +29,29 @@ run; the technology profile decides which extractor and which deck the job uses.
 Figure 2. What one job does, in order. The last two stages (RC reduction and the
 OA view) are optional and only run when you ask for them.
 
-![PEX88 RC post-processing in the real Web UI: View RC results overview, Generate schematic with RC plan preview, and Create post-view dialog](docs/assets/rc-postprocess-demo.png)
+![PEX88 RC post-processing in the real Web UI: synthetic View RC results overview, a recorded historical T28 8-bit R2R DAC reduction plan, and a synthetic Create post-view dialog](docs/assets/rc-postprocess-demo.png)
 
-Figure 3. RC post-processing in the real Web UI, rendered in an isolated local
-session from a small synthetic demo netlist (illustrative data, not a real
-extraction result). **A** — **View RC results** analyses a completed DSPF job:
-KPI cards, top nets and a capacitance–resistance map. **B** — **Generate
-schematic with RC** previews a per-net reduction plan before any library
-view is written. **C** — **Create post-view** opens the dialog for writing the
-full extracted netlist into the target Virtuoso library. The reduction rules, plan cache and view naming are in
-[Parasitic viewer](docs/parasitics.md), [RC reduction](docs/reduction.md) and
-[Post-sim views](docs/postsim.md).
+Figure 3. RC post-processing in the real Web UI. **A** and **C** are synthetic
+demo views rendered in an isolated local session from a small synthetic demo
+netlist (illustrative data, not a real extraction result). **B** is a recorded
+historical plan for a T28 8-bit R2R DAC job with Auto / Keep RC, K=3, max
+nodes 600 and max R error 25%: 51/51 nets, 0 skipped, nodes 24,863 → 1,810
+(−92.7%), capacitors 32,328 → 1,705 (−94.7%), resistors 29,477 → 17,868
+(−39.4%), and netlist 3.53 MB → 1.53 MB (−56.7%; decimal MB; the UI displays
+binary units). The maximum measured R error among measured nets is 0.027%
+(TICER nets are not measured). Same-configuration Spectre
+runtime and tCQ were not recorded for this DAC job, so no speed is inferred;
+the full DSPF remains the sign-off baseline. The goal of RC reduction is
+to shorten post-layout simulation while preserving relevant accuracy. For a
+separate evaluation of runtime and accuracy trade-offs, see
+[RC setup comparison](docs/rc-setup.md).
+**A** — **View RC results** analyses a completed DSPF job: KPI cards, top nets
+and a capacitance–resistance map. **B** — **Generate schematic with RC**
+previews a per-net reduction plan before any library view is written. **C** —
+**Create post-view** opens the dialog for writing the full extracted netlist
+into the target Virtuoso library. The reduction rules, plan cache and view
+naming are in [Parasitic viewer](docs/parasitics.md),
+[RC reduction](docs/reduction.md) and [Post-sim views](docs/postsim.md).
 
 ## Highlights
 
@@ -225,10 +237,12 @@ DSPF sidecar, so re-run with Format = DSPF if you need the viewer. See
 
 **Generate schematic with RC** opens the plan dialog (Figure 3B): view name,
 K coupling caps per net, max nodes, max R error, algorithm, ground net and
-processes. **Generate plan** parses the netlist per net, series-merges very
-large nets, reduces each net to a terminal model and shows the KPIs and a
-per-net before/after table before anything is written. The plan is cached with
-the job, so reopening the dialog is instant. Confirm **Generate schematic with
+processes. Figure 3B is a recorded historical plan (T28 8-bit R2R DAC), not a
+synthetic demo; A and C in the same figure remain synthetic demo views.
+**Generate plan** parses the netlist per net, series-merges very large nets,
+reduces each net to a terminal model and shows the KPIs and a per-net
+before/after table before anything is written. The plan is cached with the
+job, so reopening the dialog is instant. Confirm **Generate schematic with
 RC** in the dialog to write the reduced view; an existing view triggers a
 field-by-field overwrite dialog. Algorithms, precision presets, outputs and
 accuracy notes are in [RC reduction](docs/reduction.md) and
