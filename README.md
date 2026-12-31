@@ -5,12 +5,17 @@ behind one web UI, one CLI and one Virtuoso menu. The technology-specific parts
 (everything that differs between a StarRC and a Calibre flow) live in YAML
 profiles, so adding a process does not touch the code.
 
+**Full documentation:** [English Docs](docs/README.md) · [中文文档 (Chinese Docs)](docs/zh/README.md)
+
 | Technology | Extractor | Outputs |
 |---|---|---|
 | GF45 (`45spclo`) | StarRC | SPF, post-layout Spectre template |
 | T28 (`tsmcN28`) | Calibre xRC | DSPF, SPECTRE, CALIBREVIEW |
 | T12 (`tsmcN12`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
 | GF22 (`cmos22fdsoi`) | Calibre xACT | DSPF, SPECTRE, CALIBREVIEW |
+
+Formats, levels, corners and backend differences are listed in
+[Technologies and limits](docs/technologies.md).
 
 ## How it works
 
@@ -24,12 +29,17 @@ run; the technology profile decides which extractor and which deck the job uses.
 Figure 2. What one job does, in order. The last two stages (RC reduction and the
 OA view) are optional and only run when you ask for them.
 
-RC reduction (figure omitted from public build)
+![PEX88 RC post-processing in the real Web UI: View RC results overview, Generate schematic with RC plan preview, and Create post-view dialog](docs/assets/rc-postprocess-demo.png)
 
-Figure 3. Reducing RC: the netlist is parsed per net, nets above 10 000 nodes are
-series-merged first, then one of four algorithms turns each net into a terminal
-model. The plan is a preview; nothing is written into the library until you press
-Generate.
+Figure 3. RC post-processing in the real Web UI, rendered in an isolated local
+session from a small synthetic demo netlist (illustrative data, not a real
+extraction result). **A** — **View RC results** analyses a completed DSPF job:
+KPI cards, top nets and a capacitance–resistance map. **B** — **Generate
+schematic with RC** previews a per-net reduction plan before any library
+view is written. **C** — **Create post-view** opens the dialog for writing the
+full extracted netlist into the target Virtuoso library. The reduction rules, plan cache and view naming are in
+[Parasitic viewer](docs/parasitics.md), [RC reduction](docs/reduction.md) and
+[Post-sim views](docs/postsim.md).
 
 ## Highlights
 
@@ -37,17 +47,21 @@ Generate.
   stay together, so a run can be reproduced or deleted without side effects.
 - **Queue with per-stage parallelism.** Extraction runs in the background; the
   UI shows the current stage, elapsed time and an estimate from history.
+- **Parasitic viewer.** Completed DSPF/SPF jobs open a read-only RC overview,
+  top nets, capacitance–resistance map, coupling tables and CSV export — see
+  [Parasitic viewer](docs/parasitics.md).
 - **Post-layout views.** A netlist is annotated back into Virtuoso as an OA view
   named after the setup, with an overwrite dialog that diffs the old and new
-  configuration field by field.
+  configuration field by field — see [Post-sim views](docs/postsim.md).
 - **Reduced RC.** Terminal-level reduction (1 Cg + K coupling caps + pin R) with
   star / tree / k-star / TICER-sparse algorithms, previewed and cached per
-  parameter set before anything is written into the library.
+  parameter set before anything is written into the library — see
+  [RC reduction](docs/reduction.md).
 - **Netlist comparison.** `pex88 compare` decides whether two DSPF/SPF netlists
   describe the same circuit even though extraction renumbers every net.
 - **Config backup.** Every write to a configuration or knowledge-base file keeps
   the previous copy, with a heartbeat and an error log so a broken backup store
-  cannot fail silently.
+  cannot fail silently — see [Admin and deployment](docs/admin.md).
 
 ## Quick start
 
@@ -60,7 +74,8 @@ pex88 run --technology t28 --cell INV_X2 --lib MyLib --cdslib ~/cds.lib
 
 `install.sh` only creates a read-only tree and a launcher symlink; it never
 touches `cdsinit` or any Virtuoso startup file. The Virtuoso menu is loaded by
-hand from `skill/pex88_menu.il`.
+hand from `skill/pex88_menu.il`. See [Quick start](docs/quickstart.md) for the
+full first-run walkthrough.
 
 ## 1. Requirements
 
@@ -112,10 +127,15 @@ pex88 url         # print the local address and token file path
 pex88 status      # user, port, out_root, service pid, job counts
 ```
 
-![PEX88 web UI task page: technology, format, level, Virtuoso library and GDS+CDL input modes, extraction options, and the job list before the first job](docs/assets/web-ui.png)
+![PEX88 web UI task page with a populated Jobs queue: queued demo_scan, running demo_core with stage progress, completed demo_block with View RC results, Generate schematic with RC, Create post-view and View details buttons, and a Log panel](docs/assets/web-ui.png)
 
-Figure 4. The task page: technology, cell, extraction options, and the job
-list (empty until the first job is submitted).
+Figure 4. The task page with a populated Jobs queue in an isolated demo session
+(synthetic illustrative data). The right-hand list shows a **queued** T12 job, a
+**running** GF45 job with per-stage progress, and a **completed** T28 DSPF job
+whose card exposes **View RC results**, **Generate schematic with RC**,
+**Create post-view** and **View details**. The selected completed job's
+synthetic run log is shown below. Real runs use the same cards and actions; see
+[Quick start](docs/quickstart.md) and [CLI reference](docs/cli.md).
 
 
 - Each account gets its own port (`8800 + uid % 100`, probing upward when busy)
@@ -147,17 +167,26 @@ control signals (`VDD_OK`, `VDD_EN`, `GND_DET`) or start with a digit (`2VDD`)
 are listed but not selected. When nothing matches, the list stays empty and the
 form asks you to fill it; PEX88 no longer inserts a guessed `VDD VSS` pair.
 
-The job list shows stage, progress, log, output directory, **View details**, and
-a Cancel button. `View details` shows each step (setup, extract, LVS, Query,
-StarRC, template); a failed step gets a **Find help** panel with likely causes
-and the key log excerpt. Up to four jobs run in parallel by default. Every job
-gets its own task directory, even when the same cell is submitted repeatedly.
-The body font is 14 px, matching v1.4.
+The job list shows status, stage progress, output directory, **Log**,
+**Copy path**, **Open folder**, **Apply setup**, **View details**, and **Cancel**
+for active jobs; completed DSPF/SPF jobs add **View RC results** and **Generate
+schematic with RC**, and completed jobs add **Create post-view**. `View details`
+lists every stage of the technology (for example prepare, LVS, PHDB, PDB and
+format on T28, or prepare, LVS, Query, StarRC and template on GF45) with start
+and end time, duration, CPU use and a one-line result, followed by the optional
+post-sim and RC steps, the exact Setup table and the Outputs table. The raw run
+log opens in the bottom Log panel from **Log**. A failed step gets a **Find
+help** panel with likely causes and the key log excerpt. Up to four jobs run in
+parallel by default. Every job gets its own task directory, even when the same
+cell is submitted repeatedly. The body font is 14 px, matching v1.4.
 
-Job details (figure omitted from public build)
+![PEX88 View details dialog for a completed synthetic demo job: five T28 stages with times, durations and CPU stats, pending post-sim and RC steps, Setup and Outputs tables](docs/assets/job-details-demo.png)
 
-Figure 5. Job details for a finished GF45 job: every stage with its start, end,
-duration and a one-line result, followed by the exact setup the job ran with.
+Figure 5. **View details** for the completed demo job rendered by the real Web
+UI: every stage with start/end time, duration, CPU statistics and a one-line
+result, plus the pending optional **Create post-sim view** and **Generate
+schematic with RC** steps, the exact Setup table and the Outputs table.
+Illustrative demo data from an isolated session; not a real extraction result.
 
 The page reopens with the last Technology and, for each technology, its own
 Format, Level, Threads, Cell name, Library and cds.lib path (`last_technology`
@@ -183,21 +212,32 @@ T28/T12/GF45/GF22 all default to `POWER_GROUND_NETS`, matching the buildhost
 Calibre Interactive runset (VDD rails that are stitched only by labels still
 compare CORRECT).
 
+### View RC results
+
+A completed DSPF/SPF job gets **View RC results** (Figure 3A): a read-only
+viewer with overview KPIs, top-net ranking, a capacitance–resistance map,
+searchable net and coupling tables, a per-net RC topology drawer and CSV
+export. It reads only DSPF/SPF netlists; SPECTRE and CALIBREVIEW jobs keep no
+DSPF sidecar, so re-run with Format = DSPF if you need the viewer. See
+[Parasitic viewer](docs/parasitics.md).
+
 ### Reduce RC
 
-**Generate schematic with RC** opens the plan page: view name, K coupling caps
-per net, max nodes, max R error, algorithm, ground net and processes. **Generate
-plan** reduces every net and shows what changed before anything is written.
-
-RC plan (figure omitted from public build)
-
-Figure 6. A finished plan on an 8-bit R2R DAC: 51 nets, 24 863 nodes down to
-1 810, 32 328 capacitors down to 1 705, and a per-net table with RC before and
-after. The plan is cached with the job, so reopening the page is instant.
+**Generate schematic with RC** opens the plan dialog (Figure 3B): view name,
+K coupling caps per net, max nodes, max R error, algorithm, ground net and
+processes. **Generate plan** parses the netlist per net, series-merges very
+large nets, reduces each net to a terminal model and shows the KPIs and a
+per-net before/after table before anything is written. The plan is cached with
+the job, so reopening the dialog is instant. Confirm **Generate schematic with
+RC** in the dialog to write the reduced view; an existing view triggers a
+field-by-field overwrite dialog. Algorithms, precision presets, outputs and
+accuracy notes are in [RC reduction](docs/reduction.md) and
+[RC setup comparison](docs/rc-setup.md).
 
 ### Create post-sim view
 
-A finished job gets **Create post-sim view**. Enter the target library and its
+A finished job gets **Create post-view** on the job card, or **Create post-sim
+view** inside View details (Figure 3C). Enter the target library and its
 `cds.lib`; the view name defaults to
 
 ```text
@@ -213,6 +253,10 @@ the temperature, not a separate field.
   `pex88_dspf_tran_nominal_p27C`, `pex88_spectre_gate_cworst_p27C`,
   `pex88_calibre_gate_nominal_p27C`. The corner is in every name so a
   multi-corner sweep cannot overwrite one view with the next.
+
+View types, ADE usage and port-order checks are documented in
+[Post-sim views](docs/postsim.md); the reduced-view CLI (`pex88 rc-view`) is
+covered in [RC reduction](docs/reduction.md).
 
 DSPF and SPECTRE are Virtuoso text views: a directory holding the job's netlist
 plus a `master.tag` (`design.dspf` or `netlist`). CALIBREVIEW runs `fdiBA` with
@@ -266,11 +310,10 @@ pex88 batch --technology t12 --lib mylib --cdslib /work/xxx/cds.lib \
   --cells INV,NAND2 --corners typical --dry-run
 ```
 
-CLI (figure omitted from public build)
-
-Figure 7. A complete run from the command line. Behaviour is identical to
-the web form; both submit to the same queue.
-
+The CLI talks to the same local job queue as the Web UI; `--wait` runs the job
+in the current process and `--json` gives machine-readable output. Every
+command and option is documented in the [CLI reference](docs/cli.md), with
+matrix examples in [Batch extraction](docs/batch.md).
 
 `pex88 batch` expands the matrix, runs the preflight once per cell, and hands
 every job to the running service (start it with `pex88 restart` first). The
@@ -285,7 +328,11 @@ updates the saved choice.
 `--technology` takes `gf45` (default), `t28`, `t12` or `gf22`.
 
 Other commands: `setup`, `restart`, `url`, `status`, `show`, `log`, `list`,
-`template`, `detect`, `serve`.
+`template`, `detect`, `serve`, `parasitics`, `reduce`, `rc-view`,
+`rc-view-batch`, `compare`, `triage`, `help` and `backup`. `pex88 parasitics`
+exports the viewer data, `pex88 reduce` and `pex88 rc-view` run RC reduction
+headlessly, and `pex88 triage` / `pex88 help` diagnose failures; see the
+[CLI reference](docs/cli.md) and [Problem library](docs/problem-library.md).
 
 `run` without `--wait` submits the job to this user's running web service
 (`pex88 restart` first); it does not keep a short-lived CLI process alive.
@@ -293,8 +340,10 @@ Add `--json` to any command for machine-readable output.
 
 ## 5. Virtuoso menu
 
-PEX88 writes no `.cdsinit`. After acceptance the menu line goes into the
-site-level cdsinit that every account loads:
+The optional Virtuoso menu reads the current cell and opens a pre-filled local
+Web page; setup is covered in [Quick start](docs/quickstart.md). PEX88 writes
+no `.cdsinit`. After acceptance the menu line goes into the site-level cdsinit
+that every account loads:
 
 ```skill
 load("/opt/pex88/current/skill/pex88_menu.il")
@@ -418,6 +467,8 @@ Environment overrides: `PEX88_CONFIG`, `PEX88_OUT_ROOT`, `PEX88_HOME`,
 
 Every failed job is matched against `causes.json`; a summary of about 8 KB is
 written to the shared inbox. Full logs stay in the user's task directory.
+Diagnosis, privacy and triage are covered in [Problem
+library](docs/problem-library.md) and [Help](docs/help.md).
 
 ```text
 /opt/pex88/pex88_kb/
@@ -485,16 +536,20 @@ is added automatically.
 
 ## Documentation
 
-The manual lives in [`docs/`](docs/README.md) (English) and
-[`docs/zh/`](docs/zh/README.md) (Chinese); the same pages are served inside the
-web UI under **Docs**.
+**Full manual:** [English Docs](docs/README.md) · [中文文档 (Chinese Docs)](docs/zh/README.md).
+The same pages are served inside the web UI under **Docs**.
 
 - [Manual index](docs/README.md) - what every page covers
 - [Quick start](docs/quickstart.md) - install and a first extraction
+- [Parasitic viewer](docs/parasitics.md) - RC overview, coupling, topology and CSV
+- [RC reduction](docs/reduction.md) - algorithms, plans and accuracy
+- [Post-sim views](docs/postsim.md) - DSPF, SPECTRE and CALIBREVIEW views
+- [Batch extraction](docs/batch.md) - cells × corners × formats × levels
 - [CLI](docs/cli.md) - `run`, `batch`, `reduce`, `compare`
 - [Technologies](docs/technologies.md) - the four profiles, corners and decks
-- [Reduction](docs/reduction.md) - algorithms, plans and accuracy
+- [Output layout](docs/outputs.md) - task directories and retained files
 - [Problem library](docs/problem-library.md) - triage and failure diagnosis
+- [Help](docs/help.md) - symptom-to-guide troubleshooting index
 - [Admin and deployment](docs/admin.md) - shared install, ACL, upgrades
 - [HTTP API](docs/api.md) - the endpoints behind the page
 
