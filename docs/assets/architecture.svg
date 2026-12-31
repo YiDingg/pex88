@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="title desc">
+  <title id="title">PEX88 architecture</title>
+  <desc id="desc">Clients (Web UI, CLI, Virtuoso menu) talk to a per-account local service. Jobs are queued and run in one directory per run. Technology YAML profiles select the extractor backend and deck.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2a7f8f"/>
+    </marker>
+    <marker id="arrow-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5f7f95"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#16304d" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="620" fill="#ffffff"/>
+  <g font-family="Helvetica, Arial, 'Noto Sans', sans-serif" fill="#17293a">
+
+    <!-- Clients -->
+    <text x="32" y="30" font-size="12" font-weight="700" letter-spacing="1.3" fill="#2a7f8f">CLIENTS</text>
+
+    <g filter="url(#shadow)">
+      <rect x="32" y="44" width="232" height="90" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="32" y="44" width="232" height="6" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="50" y="76" font-size="16" font-weight="700" fill="#16304d">Web UI</text>
+    <text x="50" y="99" font-size="12.5" fill="#3f5161">browser tab on a per-user port</text>
+    <text x="50" y="117" font-size="12.5" fill="#3f5161">token / HttpOnly cookie auth</text>
+
+    <g filter="url(#shadow)">
+      <rect x="32" y="154" width="232" height="90" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="32" y="154" width="232" height="6" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="50" y="186" font-size="16" font-weight="700" fill="#16304d">CLI</text>
+    <text x="50" y="209" font-size="12.5" fill="#3f5161">pex88 run / batch / status</text>
+    <text x="50" y="227" font-size="12.5" fill="#3f5161">same queue and job records</text>
+
+    <g filter="url(#shadow)">
+      <rect x="32" y="264" width="232" height="90" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="32" y="264" width="232" height="6" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="50" y="296" font-size="16" font-weight="700" fill="#16304d">Virtuoso menu</text>
+    <text x="50" y="319" font-size="12.5" fill="#3f5161">CIW + layout window</text>
+    <text x="50" y="337" font-size="12.5" fill="#3f5161">opens a pre-filled page</text>
+
+    <!-- Client -> service arrows -->
+    <path d="M 268 89 L 322 89" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+    <path d="M 268 199 L 322 199" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+    <path d="M 268 309 L 322 309" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+
+    <!-- Per-account service -->
+    <g filter="url(#shadow)">
+      <rect x="328" y="44" width="356" height="314" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+    </g>
+    <path d="M 328 54 Q 328 44 338 44 L 674 44 Q 684 44 684 54 L 684 86 L 328 86 Z" fill="#16304d"/>
+    <text x="348" y="72" font-size="15.5" font-weight="700" fill="#ffffff">Per-account local service</text>
+    <text x="348" y="111" font-size="12.5" fill="#3f5161">binds 127.0.0.1 only · token auth · background workers</text>
+
+    <rect x="346" y="126" width="154" height="62" rx="8" fill="#eef4f7" stroke="#c9d8e2"/>
+    <text x="360" y="151" font-size="13.5" font-weight="700" fill="#16304d">Job queue</text>
+    <text x="360" y="171" font-size="12" fill="#3f5161">max_parallel (default 4)</text>
+
+    <path d="M 504 157 L 514 157" stroke="#2a7f8f" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+
+    <rect x="518" y="126" width="148" height="62" rx="8" fill="#eef4f7" stroke="#c9d8e2"/>
+    <text x="532" y="151" font-size="13.5" font-weight="700" fill="#16304d">Job workers</text>
+    <text x="532" y="171" font-size="12" fill="#3f5161">per-stage progress</text>
+
+    <rect x="346" y="208" width="320" height="58" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="360" y="231" font-size="12.5" font-weight="700" fill="#16304d">One directory per run</text>
+    <text x="360" y="251" font-size="12" fill="#3f5161">inputs, decks, LVS db, netlist and logs stay together</text>
+
+    <text x="346" y="291" font-size="11.5" font-weight="700" fill="#3f5161">JOB RECORD</text>
+    <text x="346" y="310" font-size="12" font-family="DejaVu Sans Mono, Consolas, monospace" fill="#16304d">&lt;out_root&gt;/.pex88/jobs/&lt;job_id&gt;/job.json</text>
+    <text x="346" y="338" font-size="12" fill="#3f5161">Web and CLI submit to the same queue.</text>
+
+    <!-- Service -> profile -->
+    <path d="M 684 122 L 730 122" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+    <text x="690" y="114" font-size="10.5" font-weight="700" fill="#2a7f8f">selects</text>
+
+    <!-- Technology profile -->
+    <g filter="url(#shadow)">
+      <rect x="734" y="44" width="434" height="184" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+    </g>
+    <path d="M 734 54 Q 734 44 744 44 L 1158 44 Q 1168 44 1168 54 L 1168 82 L 734 82 Z" fill="#2f5d7c"/>
+    <text x="752" y="70" font-size="14.5" font-weight="700" fill="#ffffff">Technology profile (YAML)</text>
+
+    <text x="752" y="108" font-size="12.5" font-weight="700" fill="#16304d">GF45</text>
+    <text x="830" y="108" font-size="12.5" fill="#3f5161">(45spclo)</text>
+    <text x="1052" y="108" font-size="12.5" fill="#2a7f8f">→ StarRC</text>
+    <line x1="752" y1="118" x2="1150" y2="118" stroke="#e7edf1"/>
+
+    <text x="752" y="137" font-size="12.5" font-weight="700" fill="#16304d">T28</text>
+    <text x="830" y="137" font-size="12.5" fill="#3f5161">(tsmcN28)</text>
+    <text x="1052" y="137" font-size="12.5" fill="#2a7f8f">→ Calibre xRC</text>
+    <line x1="752" y1="147" x2="1150" y2="147" stroke="#e7edf1"/>
+
+    <text x="752" y="166" font-size="12.5" font-weight="700" fill="#16304d">T12</text>
+    <text x="830" y="166" font-size="12.5" fill="#3f5161">(tsmcN12)</text>
+    <text x="1052" y="166" font-size="12.5" fill="#2a7f8f">→ Calibre xACT</text>
+    <line x1="752" y1="176" x2="1150" y2="176" stroke="#e7edf1"/>
+
+    <text x="752" y="195" font-size="12.5" font-weight="700" fill="#16304d">GF22</text>
+    <text x="830" y="195" font-size="12.5" fill="#3f5161">(cmos22fdsoi)</text>
+    <text x="1052" y="195" font-size="12.5" fill="#2a7f8f">→ Calibre xACT</text>
+    <text x="752" y="217" font-size="11.5" fill="#3f5161">Profile also picks the deck, corner, formats and stage list.</text>
+
+    <!-- Profile -> engines -->
+    <path d="M 951 228 L 951 254" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+
+    <!-- EDA engines -->
+    <rect x="734" y="260" width="434" height="140" rx="10" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="752" y="286" font-size="13" font-weight="700" fill="#16304d">Extraction engines (installed EDA tools)</text>
+    <rect x="750" y="302" width="128" height="80" rx="8" fill="#ffffff" stroke="#d8e0e6"/>
+    <text x="762" y="326" font-size="12.5" font-weight="700" fill="#16304d">Cadence</text>
+    <text x="762" y="345" font-size="11.5" fill="#3f5161">strmout, si</text>
+    <text x="762" y="362" font-size="11.5" fill="#3f5161">fdiBA (CalibreView)</text>
+
+    <rect x="887" y="302" width="128" height="80" rx="8" fill="#ffffff" stroke="#d8e0e6"/>
+    <text x="899" y="326" font-size="12.5" font-weight="700" fill="#16304d">Calibre</text>
+    <text x="899" y="345" font-size="11.5" fill="#3f5161">LVS, xRC / xACT</text>
+    <text x="899" y="362" font-size="11.5" fill="#3f5161">query, PDB</text>
+
+    <rect x="1024" y="302" width="128" height="80" rx="8" fill="#ffffff" stroke="#d8e0e6"/>
+    <text x="1036" y="326" font-size="12.5" font-weight="700" fill="#16304d">StarRC</text>
+    <text x="1036" y="345" font-size="11.5" fill="#3f5161">GF45 extraction</text>
+    <text x="1036" y="362" font-size="11.5" fill="#3f5161">SPF + template</text>
+
+    <!-- Service -> task dir -->
+    <path d="M 506 358 L 506 430" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+    <text x="518" y="399" font-size="11.5" fill="#2a7f8f">creates</text>
+
+    <!-- Task directory -->
+    <g filter="url(#shadow)">
+      <rect x="32" y="434" width="1136" height="162" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+    </g>
+    <text x="52" y="464" font-size="14" font-weight="700" fill="#16304d">One job directory per run</text>
+    <text x="258" y="464" font-size="12.5" font-family="DejaVu Sans Mono, Consolas, monospace" fill="#3f5161">&lt;out_root&gt;/&lt;YYYYMMDD-HHMMSS&gt;-&lt;serial&gt;_&lt;cell&gt;/</text>
+
+    <rect x="50" y="482" width="175" height="94" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="62" y="506" font-size="13" font-weight="700" fill="#16304d">in/</text>
+    <text x="62" y="527" font-size="11.5" fill="#3f5161">GDS + CDL inputs</text>
+    <text x="62" y="546" font-size="11.5" fill="#3f5161">per job</text>
+
+    <rect x="235" y="482" width="175" height="94" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="247" y="506" font-size="13" font-weight="700" fill="#16304d">decks/</text>
+    <text x="247" y="527" font-size="11.5" fill="#3f5161">job-specific copies</text>
+    <text x="247" y="546" font-size="11.5" fill="#3f5161">of lvs / pex decks</text>
+
+    <rect x="420" y="482" width="175" height="94" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="432" y="506" font-size="13" font-weight="700" fill="#16304d">lvs/</text>
+    <text x="432" y="527" font-size="11.5" fill="#3f5161">LVS report, ERC</text>
+    <text x="432" y="546" font-size="11.5" fill="#3f5161">svdb removed on pass</text>
+
+    <rect x="605" y="482" width="175" height="94" rx="8" fill="#eaf2f6" stroke="#b9d2df"/>
+    <text x="617" y="506" font-size="13" font-weight="700" fill="#16304d">out/</text>
+    <text x="617" y="527" font-size="11.5" fill="#3f5161">SPF / DSPF / SPECTRE</text>
+    <text x="617" y="546" font-size="11.5" fill="#3f5161">/ CALIBREVIEW netlist</text>
+
+    <rect x="790" y="482" width="175" height="94" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="802" y="506" font-size="13" font-weight="700" fill="#16304d">reduction/</text>
+    <text x="802" y="527" font-size="11.5" fill="#3f5161">plan cache and</text>
+    <text x="802" y="546" font-size="11.5" fill="#3f5161">reduced netlist</text>
+
+    <rect x="975" y="482" width="175" height="94" rx="8" fill="#f4f6f8" stroke="#d8e0e6"/>
+    <text x="987" y="506" font-size="13" font-weight="700" fill="#16304d">logs/</text>
+    <text x="987" y="527" font-size="11.5" fill="#3f5161">run.log.gz + env.sh</text>
+    <text x="987" y="546" font-size="11.5" fill="#3f5161">after a successful job</text>
+
+    <!-- Engines -> task dir dashed -->
+    <path d="M 940 400 L 940 432" stroke="#5f7f95" stroke-width="2" stroke-dasharray="4 4" fill="none" marker-end="url(#arrow-dash)"/>
+  </g>
+</svg>

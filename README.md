@@ -14,12 +14,12 @@ profiles, so adding a process does not touch the code.
 
 ## How it works
 
-Architecture (figure omitted from public build)
+![PEX88 architecture: Web UI, CLI and Virtuoso menu share a per-account local service; a technology profile selects the extractor and the layout of the job directory](docs/assets/architecture.svg)
 
 Figure 1. Clients talk to a per-account service that keeps one job directory per
 run; the technology profile decides which extractor and which deck the job uses.
 
-Job flow (figure omitted from public build)
+![PEX88 job flow: submit, job directory, prepare, LVS and technology-specific extraction stages, then optional RC reduction and a post-sim OA view](docs/assets/job-flow.svg)
 
 Figure 2. What one job does, in order. The last two stages (RC reduction and the
 OA view) are optional and only run when you ask for them.
@@ -112,10 +112,10 @@ pex88 url         # print the local address and token file path
 pex88 status      # user, port, out_root, service pid, job counts
 ```
 
-Web UI (figure omitted from public build)
+![PEX88 web UI task page: technology, format, level, Virtuoso library and GDS+CDL input modes, extraction options, and the job list before the first job](docs/assets/web-ui.png)
 
 Figure 4. The task page: technology, cell, extraction options, and the job
-list with per-stage progress and elapsed time.
+list (empty until the first job is submitted).
 
 
 - Each account gets its own port (`8800 + uid % 100`, probing upward when busy)

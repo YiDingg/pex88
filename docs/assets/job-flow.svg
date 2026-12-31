@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="title desc">
+  <title id="title">PEX88 job flow</title>
+  <desc id="desc">One job moves from submission through a dedicated job directory, GDS and CDL preparation, Calibre LVS and technology-specific extraction stages to an output netlist. RC reduction and the OA post-sim view are optional and run only when requested.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2a7f8f"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b2761f"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#16304d" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="620" fill="#ffffff"/>
+  <g font-family="Helvetica, Arial, 'Noto Sans', sans-serif" fill="#17293a">
+
+    <!-- Main flow -->
+    <text x="32" y="30" font-size="12" font-weight="700" letter-spacing="1.3" fill="#2a7f8f">JOB FLOW</text>
+
+    <g filter="url(#shadow)">
+      <rect x="32" y="44" width="245" height="94" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="32" y="44" width="6" height="94" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="52" y="74" font-size="15.5" font-weight="700" fill="#16304d">1 · Submit</text>
+    <text x="52" y="96" font-size="12.5" fill="#3f5161">Web UI / CLI / Virtuoso menu</text>
+    <text x="52" y="116" font-size="12.5" fill="#3f5161">queued, or --wait from the CLI</text>
+
+    <path d="M 281 91 L 309 91" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="313" y="44" width="245" height="94" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="313" y="44" width="6" height="94" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="333" y="74" font-size="15.5" font-weight="700" fill="#16304d">2 · Job directory</text>
+    <text x="333" y="96" font-size="12.5" fill="#3f5161">one task dir per run</text>
+    <text x="333" y="116" font-size="12.5" fill="#3f5161">inputs, decks, logs, outputs</text>
+
+    <path d="M 562 91 L 590 91" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="594" y="44" width="245" height="94" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="594" y="44" width="6" height="94" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="614" y="74" font-size="15.5" font-weight="700" fill="#16304d">3 · Prepare</text>
+    <text x="614" y="96" font-size="12.5" fill="#3f5161">GDS + CDL from files, or export</text>
+    <text x="614" y="116" font-size="12.5" fill="#3f5161">from Virtuoso (strmout + si)</text>
+
+    <path d="M 843 91 L 871 91" stroke="#2a7f8f" stroke-width="2.4" fill="none" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="875" y="44" width="253" height="94" rx="10" fill="#ffffff" stroke="#d8e0e6"/>
+      <rect x="875" y="44" width="6" height="94" rx="3" fill="#2a7f8f"/>
+    </g>
+    <text x="895" y="74" font-size="15.5" font-weight="700" fill="#16304d">4 · LVS + extraction</text>
+    <text x="895" y="96" font-size="12.5" fill="#3f5161">Calibre LVS, then the backend</text>
+    <text x="895" y="116" font-size="12.5" fill="#3f5161">selected by technology profile</text>
+
+    <!-- Technology stage strips -->
+    <rect x="32" y="166" width="1096" height="232" rx="10" fill="#f7fafb" stroke="#d8e0e6"/>
+    <text x="50" y="192" font-size="13.5" font-weight="700" fill="#16304d">Stages per technology (in order)</text>
+    <text x="280" y="192" font-size="11.5" fill="#3f5161">Output format follows the job setup; each stage writes into the same task directory.</text>
+
+    <!-- GF45 row -->
+    <text x="50" y="229" font-size="12.5" font-weight="700" fill="#16304d">GF45</text>
+    <text x="94" y="229" font-size="11.5" fill="#3f5161">StarRC</text>
+    <g font-size="11.5" fill="#16304d" text-anchor="middle">
+      <rect x="186" y="210" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="237" y="230">Prepare</text>
+      <path d="M 293 225 L 307 225" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="311" y="210" width="120" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="371" y="230">Calibre LVS</text>
+      <path d="M 435 225 L 449 225" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="453" y="210" width="125" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="515" y="230">Calibre Query</text>
+      <path d="M 582 225 L 596 225" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="600" y="210" width="148" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="674" y="230">StarRC extraction</text>
+      <path d="M 752 225 L 766 225" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="770" y="210" width="175" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="857" y="230">Post-layout template</text>
+    </g>
+    <text x="962" y="230" font-size="11.5" font-weight="700" fill="#2a7f8f">→ SPF</text>
+
+    <!-- T28 row -->
+    <text x="50" y="277" font-size="12.5" font-weight="700" fill="#16304d">T28</text>
+    <text x="94" y="277" font-size="11.5" fill="#3f5161">Calibre xRC</text>
+    <g font-size="11.5" fill="#16304d" text-anchor="middle">
+      <rect x="186" y="258" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="237" y="278">Prepare</text>
+      <path d="M 293 273 L 307 273" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="311" y="258" width="120" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="371" y="278">Calibre LVS</text>
+      <path d="M 435 273 L 449 273" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="453" y="258" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="504" y="278">PHDB</text>
+      <path d="M 560 273 L 574 273" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="578" y="258" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="629" y="278">PDB</text>
+      <path d="M 685 273 L 699 273" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="703" y="258" width="160" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="783" y="278">Format netlist</text>
+    </g>
+    <text x="878" y="278" font-size="11.5" font-weight="700" fill="#2a7f8f">→ DSPF / SPECTRE / CALIBREVIEW</text>
+
+    <!-- T12 row -->
+    <text x="50" y="325" font-size="12.5" font-weight="700" fill="#16304d">T12</text>
+    <text x="94" y="325" font-size="11.5" fill="#3f5161">Calibre xACT</text>
+    <g font-size="11.5" fill="#16304d" text-anchor="middle">
+      <rect x="186" y="306" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="237" y="326">Prepare</text>
+      <path d="M 293 321 L 307 321" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="311" y="306" width="120" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="371" y="326">Calibre LVS</text>
+      <path d="M 435 321 L 449 321" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="453" y="306" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="504" y="326">PHDB</text>
+      <path d="M 560 321 L 574 321" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="578" y="306" width="150" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="653" y="326">xACT extract</text>
+    </g>
+    <text x="758" y="326" font-size="11.5" font-weight="700" fill="#2a7f8f">→ DSPF / SPECTRE / CALIBREVIEW</text>
+
+    <!-- GF22 row -->
+    <text x="50" y="373" font-size="12.5" font-weight="700" fill="#16304d">GF22</text>
+    <text x="94" y="373" font-size="11.5" fill="#3f5161">Calibre xACT</text>
+    <g font-size="11.5" fill="#16304d" text-anchor="middle">
+      <rect x="186" y="354" width="103" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="237" y="374">Prepare</text>
+      <path d="M 293 369 L 307 369" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="311" y="354" width="130" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="376" y="374">Configure deck</text>
+      <path d="M 445 369 L 459 369" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="463" y="354" width="120" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="523" y="374">Calibre LVS</text>
+      <path d="M 587 369 L 601 369" stroke="#2a7f8f" stroke-width="1.8" marker-end="url(#arrow)"/>
+      <rect x="605" y="354" width="150" height="30" rx="7" fill="#e3eef3" stroke="#b9d2df"/>
+      <text x="680" y="374">xACT extract</text>
+    </g>
+    <text x="785" y="374" font-size="11.5" font-weight="700" fill="#2a7f8f">→ DSPF / SPECTRE / CALIBREVIEW</text>
+
+    <!-- Optional stages -->
+    <rect x="32" y="430" width="1096" height="164" rx="10" fill="#fffaf2" stroke="#d9b27c" stroke-dasharray="6 5"/>
+    <text x="50" y="456" font-size="12" font-weight="700" letter-spacing="0.8" fill="#b2761f">OPTIONAL AFTER THE JOB — ONLY WHEN REQUESTED</text>
+
+    <rect x="52" y="472" width="470" height="100" rx="9" fill="#ffffff" stroke="#e2c9a3"/>
+    <text x="70" y="498" font-size="14" font-weight="700" fill="#16304d">RC reduction</text>
+    <text x="70" y="520" font-size="12" fill="#3f5161">Parse per net, reduce to a terminal model (1 Cg + K coupling caps + pin R)</text>
+    <text x="70" y="539" font-size="12" fill="#3f5161">Plan preview is cached; nothing is written to the library until Generate.</text>
+    <text x="70" y="558" font-size="11.5" fill="#8a5a14">Outputs: reduced.dspf · reduction.csv · mapping.csv</text>
+
+    <path d="M 526 522 L 574 522" stroke="#b2761f" stroke-width="2.4" fill="none" marker-end="url(#arrow-amber)"/>
+    <text x="530" y="512" font-size="10.5" font-weight="700" fill="#b2761f">Generate</text>
+
+    <rect x="582" y="472" width="526" height="100" rx="9" fill="#ffffff" stroke="#e2c9a3"/>
+    <text x="600" y="498" font-size="14" font-weight="700" fill="#16304d">Post-sim OA view in Virtuoso</text>
+    <text x="600" y="520" font-size="12" fill="#3f5161">Writes a DSPF, SPECTRE or CALIBREVIEW view named after the setup,</text>
+    <text x="600" y="539" font-size="12" fill="#3f5161">or a reduced schematic with RC. Existing views require confirmation.</text>
+    <text x="600" y="558" font-size="11.5" fill="#8a5a14">Needs a target library and cds.lib; overwrite dialog diffs old vs new.</text>
+  </g>
+</svg>
